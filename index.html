@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chattogram Power Line Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root {
+  --bg: #101520; --surface: #181d28; --card: #1e2433;
+  --border: #2a3148; --text: #cdd2dc; --muted: #6b7590;
+  --accent: #4a9eff; --green: #2dd879; --red: #ff4a4a;
+  --orange: #ff9f1a; --yellow: #ffd23f; --purple: #a78bfa;
+  --font: system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; font-family: var(--font); background: var(--bg); color: var(--text); }
+body { display: flex; flex-direction: column; overflow: hidden; }
+
+/* Top bar */
+.top-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 12px; background: var(--surface);
+  border-bottom: 1px solid var(--border); flex-shrink: 0;
+  flex-wrap: wrap; min-height: 40px;
+}
+.top-bar h1 { font-size: 14px; font-weight: 700; white-space: nowrap; letter-spacing: -0.3px; }
+.stats { display: flex; gap: 14px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.stat-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sg .stat-val { color: var(--green); }
+.sr .stat-val { color: var(--red); }
+
+/* Main layout */
+.main { display: flex; flex: 1; min-height: 0; }
+#map { flex: 1; }
+
+/* Side panel */
+.panel {
+  width: 360px; flex-shrink: 0; display: flex; flex-direction: column;
+  background: var(--surface); border-left: 1px solid var(--border);
+  overflow: hidden;
+}
+.panel-scroll { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+
+/* Section headers */
+.sec-head {
+  font-size: 12px; font-weight: 700; padding: 10px 0 6px;
+  color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border); margin-bottom: 8px;
+}
+
+/* Alarm input */
+#alarm-input {
+  width: 100%; padding: 8px 10px; height: 100px; resize: vertical;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 11px; line-height: 1.4; margin-bottom: 8px;
+}
+#alarm-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#alarm-input::placeholder { color: var(--muted); }
+
+.btn-row { display: flex; gap: 6px; margin-bottom: 10px; }
+.btn {
+  flex: 1; padding: 7px; border: none; border-radius: 6px;
+  font-size: 11px; font-weight: 700; cursor: pointer; transition: 0.15s;
+}
+.btn-apply { background: var(--red); color: #fff; }
+.btn-apply:hover { filter: brightness(1.15); }
+.btn-clear { background: var(--border); color: var(--text); }
+.btn-clear:hover { filter: brightness(1.3); }
+
+/* Duration filter chips */
+.chip-group { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.chip {
+  padding: 4px 10px; border-radius: 12px; font-size: 10.5px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--card); color: var(--muted);
+  cursor: pointer; transition: 0.15s; user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.chip .chip-count {
+  display: inline-block; min-width: 16px; text-align: center;
+  background: rgba(255,255,255,0.15); border-radius: 8px;
+  padding: 0 4px; margin-left: 4px; font-size: 9.5px;
+}
+.chip.active .chip-count { background: rgba(0,0,0,0.2); }
+
+/* Category filter buttons */
+.cat-group { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.cat-btn {
+  padding: 5px 12px; border-radius: 6px; font-size: 10.5px; font-weight: 600;
+  border: 1.5px solid var(--border); background: transparent; color: var(--muted);
+  cursor: pointer; transition: 0.15s;
+}
+.cat-btn:hover { border-color: var(--text); color: var(--text); }
+.cat-btn.active { color: #fff; }
+.cat-btn[data-cat="all"].active { background: var(--accent); border-color: var(--accent); }
+.cat-btn[data-cat="mf"].active { background: var(--red); border-color: var(--red); }
+.cat-btn[data-cat="feeder"].active { background: var(--green); border-color: var(--green); }
+.cat-btn[data-cat="edotco"].active { background: var(--purple); border-color: var(--purple); }
+.cat-btn[data-cat="umbrella"].active { background: var(--orange); border-color: var(--orange); }
+
+/* Summary box */
+.summary-box {
+  background: var(--card); border-radius: 8px; padding: 10px 12px;
+  margin-bottom: 10px; font-size: 11px; line-height: 1.6;
+  border: 1px solid var(--border);
+}
+.summary-box .sum-row { display: flex; justify-content: space-between; }
+.sum-row .sum-label { color: var(--muted); }
+.sum-row .sum-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sum-row.sum-total { font-size: 12px; border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
+
+/* Affected feeders list */
+.aff-feeder {
+  padding: 8px 10px; margin: 5px 0; border-radius: 6px;
+  background: rgba(255,74,74,0.08); border-left: 3px solid var(--red);
+}
+.aff-feeder .aff-name { font-weight: 700; font-size: 12px; }
+.aff-feeder .aff-sites { font-size: 10px; color: var(--muted); font-family: monospace; margin-top: 2px; }
+.aff-feeder .aff-office { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* Duration bars */
+.dur-bar {
+  display: flex; align-items: center; gap: 8px; padding: 3px 0;
+  font-size: 10.5px; cursor: pointer;
+}
+.dur-bar:hover { background: rgba(255,255,255,0.03); }
+.dur-bar .dur-label { width: 40px; color: var(--muted); font-weight: 600; text-align: right; }
+.dur-bar .dur-fill-wrap { flex: 1; height: 14px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.dur-bar .dur-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+.dur-bar .dur-count { width: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Leaflet popup */
+.site-popup { font-size: 12px; line-height: 1.6; min-width: 200px; }
+.site-popup .pop-id { font-weight: 800; font-size: 14px; color: var(--accent); }
+.site-popup .pop-name { font-size: 11px; color: #666; margin-bottom: 4px; }
+.site-popup .pop-row { display: flex; gap: 6px; }
+.site-popup .pop-label { color: #999; font-size: 10.5px; min-width: 70px; }
+.site-popup .pop-val { font-size: 11px; }
+
+/* Loading */
+.loading {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg);
+}
+.loading .spin {
+  width: 28px; height: 28px; border: 3px solid var(--border);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: sp 0.7s linear infinite; margin-right: 12px;
+}
+@keyframes sp { to { transform: rotate(360deg); } }
+
+@media (max-width: 768px) {
+  .main { flex-direction: column-reverse; }
+  .panel { width: 100%; max-height: 50vh; border-left: none; border-top: 1px solid var(--border); }
+  #map { min-height: 250px; }
+  .top-bar h1 { font-size: 12px; }
+}
+</style>
+</head>
+<body>
+
+<div class="loading" id="loader">
+  <div class="spin"></div>
+  <span>Loading 7,762 sites...</span>
+</div>
+
+<div class="top-bar">
+  <h1>⚡ Chattogram Power Line Map</h1>
+  <div class="stats">
+    <span class="sg">Feeders: <span class="stat-val" id="st-feeders">0</span></span>
+    <span>Sites: <span class="stat-val" id="st-sites">0</span></span>
+    <span class="sr">MF Affected: <span class="stat-val" id="st-affected">0</span></span>
+    <span>Authorities: <span class="stat-val" id="st-auth">0</span></span>
+  </div>
+</div>
+
+<div class="main">
+  <div id="map"></div>
+  <div class="panel">
+    <div class="panel-scroll">
+
+      <div class="sec-head">View Category</div>
+      <div class="cat-group" id="cat-group">
+        <button class="cat-btn active" data-cat="all">All Sites</button>
+        <button class="cat-btn" data-cat="mf">MF Affected</button>
+        <button class="cat-btn" data-cat="feeder">Feeders</button>
+        <button class="cat-btn" data-cat="edotco">Edotco KPI</button>
+        <button class="cat-btn" data-cat="umbrella">Umbrella KPI</button>
+      </div>
+
+      <div class="sec-head">MF Alarm Input</div>
+      <textarea id="alarm-input" placeholder="Paste site IDs (CPCND1, CGBZD1...)&#10;or paste alarm export rows (tab-separated)&#10;Duration detected automatically from Clear-Occur or Duration column"></textarea>
+      <div class="btn-row">
+        <button class="btn btn-apply" id="btn-apply">Show Affected</button>
+        <button class="btn btn-clear" id="btn-clear">Clear All</button>
+      </div>
+
+      <div id="duration-section" style="display:none">
+        <div class="sec-head">Duration Filter</div>
+        <div class="chip-group" id="dur-chips"></div>
+        <div id="dur-bars"></div>
+      </div>
+
+      <div id="summary-section" style="display:none">
+        <div class="sec-head">Summary</div>
+        <div class="summary-box" id="summary-box"></div>
+      </div>
+
+      <div id="affected-section" style="display:none">
+        <div class="sec-head">Affected Feeders</div>
+        <div id="affected-list"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+const CENTER = [22.8, 91.3], ZOOM = 8;
+let DATA, map, siteMarkers = {}, bgMarkers = [], feederLines = {}, feederGroups = {};
+let parsedAlarms = [], activeDurFilter = null, activeCat = 'all';
+
+const DUR_BUCKETS = [
+  { key: '8h', label: '8h+', min: 480, color: '#dc2626' },
+  { key: '6h', label: '6h+', min: 360, color: '#ef4444' },
+  { key: '4h', label: '4h+', min: 240, color: '#f97316' },
+  { key: '3h', label: '3h+', min: 180, color: '#fb923c' },
+  { key: '2h', label: '2h+', min: 120, color: '#fbbf24' },
+  { key: '1h', label: '1h+', min: 60, color: '#fcd34d' },
+  { key: '<1h', label: '<1h', min: 0, color: '#86efac' },
+];
+
+async function init() {
+  map = L.map('map', {
+    center: CENTER, zoom: ZOOM, zoomControl: true,
+    maxBounds: [[19, 87], [28, 94]],
+  });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 18, opacity: 0.85,
+  }).addTo(map);
+
+  const r = await fetch('map_data.json');
+  DATA = await r.json();
+  buildMap();
+  document.getElementById('loader').style.display = 'none';
+  setupEvents();
+}
+
+function buildMap() {
+  const fSet = new Set(Object.keys(DATA.feederSites));
+  DATA.feeders.forEach(f => f.ss.forEach(s => { feederGroups[s] = f; }));
+
+  // Background sites (singletons)
+  const bg = L.layerGroup();
+  DATA.allSites.forEach(([sid, la, lo]) => {
+    if (fSet.has(sid)) return;
+    const m = L.circleMarker([la, lo], {
+      radius: 2.5, fillColor: '#6b7590', fillOpacity: 0.2, stroke: false, interactive: true,
+    });
+    m.bindTooltip(sid, { direction: 'top', offset: [0, -4] });
+    m.bindPopup(buildPopup(sid, la, lo));
+    bg.addLayer(m);
+    bgMarkers.push(m);
+  });
+  bg.addTo(map);
+
+  // Feeder lines
+  DATA.feeders.forEach(f => {
+    const coords = f.ss.map(s => {
+      const d = DATA.feederSites[s];
+      return d ? [d.la, d.lo] : null;
+    }).filter(c => c && c[0] && c[1]);
+    if (coords.length < 2) return;
+    const cLat = coords.reduce((s,c) => s+c[0], 0) / coords.length;
+    const cLon = coords.reduce((s,c) => s+c[1], 0) / coords.length;
+    const lines = coords.map(c => L.polyline([[cLat, cLon], c], {
+      color: '#2dd879', weight: 1.5, opacity: 0.35,
+    }));
+    const group = L.layerGroup(lines).addTo(map);
+    feederLines[f.f] = { group, lines };
+  });
+
+  // Feeder site markers
+  for (const [sid, info] of Object.entries(DATA.feederSites)) {
+    const m = L.circleMarker([info.la, info.lo], {
+      radius: 5, fillColor: '#2dd879', fillOpacity: 0.75,
+      color: '#1a9e55', weight: 1,
+    });
+    m.bindTooltip(sid, { direction: 'top', offset: [0, -6] });
+    m.bindPopup(buildPopup(sid, info.la, info.lo));
+    m.addTo(map);
+    siteMarkers[sid] = m;
+  }
+
+  const auths = new Set(DATA.feeders.map(f => f.a));
+  document.getElementById('st-feeders').textContent = DATA.feeders.length;
+  document.getElementById('st-sites').textContent = DATA.allSites.length.toLocaleString();
+  document.getElementById('st-auth').textContent = auths.size;
+}
+
+function buildPopup(sid, la, lo) {
+  const info = DATA.feederSites[sid];
+  const siteArr = DATA.allSites.find(a => a[0] === sid);
+  const nm = siteArr ? siteArr[3] : '';
+  const fg = feederGroups[sid];
+
+  let h = `<div class="site-popup"><div class="pop-id">${sid}</div>`;
+  if (nm) h += `<div class="pop-name">${nm}</div>`;
+  h += `<div class="pop-row"><span class="pop-label">Lat, Lon</span><span class="pop-val">${la}, ${lo}</span></div>`;
+  if (info) {
+    if (fg) h += `<div class="pop-row"><span class="pop-label">Feeder</span><span class="pop-val">${fg.f.split('-').pop()} (${fg.n} sites, conf ${fg.c})</span></div>`;
+    h += `<div class="pop-row"><span class="pop-label">Authority</span><span class="pop-val">${info.a}</span></div>`;
+    h += `<div class="pop-row"><span class="pop-label">District</span><span class="pop-val">${info.d}</span></div>`;
+    h += `<div class="pop-row"><span class="pop-label">Thana</span><span class="pop-val">${info.t}</span></div>`;
+    if (info.cc) h += `<div class="pop-row"><span class="pop-label">Complaint</span><span class="pop-val">${info.cc}</span></div>`;
+    if (info.zo) h += `<div class="pop-row"><span class="pop-label">Zonal</span><span class="pop-val">${info.zo}</span></div>`;
+    if (info.ph && info.ph !== 'nan' && info.ph !== '') h += `<div class="pop-row"><span class="pop-label">Phone</span><span class="pop-val">${info.ph}</span></div>`;
+  }
+  h += '</div>';
+  return h;
+}
+
+function parseDuration(txt) {
+  if (!txt) return null;
+  const s = String(txt).toLowerCase().trim();
+  let secs = 0; let found = false;
+  const matches = s.matchAll(/(\d+)\s*(d|h|hour|hr|min|m|s)/g);
+  for (const [, num, unit] of matches) {
+    found = true;
+    const n = parseInt(num);
+    if (unit.startsWith('d')) secs += n * 86400;
+    else if ('h hour hr'.includes(unit)) secs += n * 3600;
+    else if (unit === 'min' || unit === 'm') secs += n * 60;
+    else secs += n;
+  }
+  return found ? secs / 60 : null; // return minutes
+}
+
+function extractAlarms(text) {
+  const alarms = []; // {site, durMin}
+  const lines = text.trim().split('\n');
+  const sitePattern = /^[A-Z]{2}[A-Z0-9]{2,8}$/;
+
+  for (const line of lines) {
+    const cols = line.split('\t');
+    if (cols.length >= 5) {
+      // Tab-separated alarm export row
+      let site = null, durMin = null;
+      for (const col of cols) {
+        const v = col.trim().toUpperCase();
+        if (sitePattern.test(v) && !site) site = v;
+      }
+      // Try to find duration column
+      for (const col of cols) {
+        const d = parseDuration(col);
+        if (d !== null) { durMin = d; break; }
+      }
+      // Try occurrence/clear time diff
+      if (durMin === null) {
+        const times = cols.filter(c => /\d{4}[-/]\d{2}[-/]\d{2}/.test(c)).map(c => new Date(c));
+        if (times.length >= 2) {
+          const sorted = times.sort((a,b) => a-b);
+          durMin = (sorted[sorted.length-1] - sorted[0]) / 60000;
+        }
+      }
+      if (site) alarms.push({ site, durMin: durMin || 0 });
+    } else {
+      // Simple site ID per line or comma/space separated
+      const tokens = line.toUpperCase().replace(/[,;\t]/g, ' ').split(/\s+/);
+      for (const t of tokens) {
+        if (sitePattern.test(t.trim())) {
+          alarms.push({ site: t.trim(), durMin: 0 });
+        }
+      }
+    }
+  }
+  return alarms;
+}
+
+function getDurBucket(durMin) {
+  for (const b of DUR_BUCKETS) {
+    if (durMin >= b.min) return b;
+  }
+  return DUR_BUCKETS[DUR_BUCKETS.length - 1];
+}
+
+function applyAlarms() {
+  const text = document.getElementById('alarm-input').value;
+  if (!text.trim()) return;
+  parsedAlarms = extractAlarms(text);
+  if (!parsedAlarms.length) return;
+  activeDurFilter = null;
+  renderAlarms();
+}
+
+function renderAlarms() {
+  // Filter by duration
+  let filtered = parsedAlarms;
+  if (activeDurFilter) {
+    const bucket = DUR_BUCKETS.find(b => b.key === activeDurFilter);
+    if (bucket) {
+      if (bucket.key === '<1h') {
+        filtered = parsedAlarms.filter(a => a.durMin < 60);
+      } else {
+        filtered = parsedAlarms.filter(a => a.durMin >= bucket.min);
+      }
+    }
+  }
+
+  const affSiteIds = new Set(filtered.map(a => a.site));
+
+  // Reset all markers
+  for (const m of Object.values(siteMarkers)) {
+    m.setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+  }
+  for (const fl of Object.values(feederLines)) {
+    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.35, weight: 1.5 }));
+  }
+
+  // Find affected feeders
+  const affFeeders = new Map();
+  affSiteIds.forEach(sid => {
+    const fg = feederGroups[sid];
+    if (fg) {
+      if (!affFeeders.has(fg.f)) affFeeders.set(fg.f, { feeder: fg, inputSites: [] });
+      affFeeders.get(fg.f).inputSites.push(sid);
+    }
+  });
+
+  // Color affected feeders red
+  const allAffSites = new Set();
+  affFeeders.forEach(({ feeder }) => {
+    feeder.ss.forEach(s => allAffSites.add(s));
+    if (feederLines[feeder.f]) {
+      feederLines[feeder.f].lines.forEach(l => l.setStyle({ color: '#ff4a4a', opacity: 0.8, weight: 3 }));
+    }
+  });
+  allAffSites.forEach(sid => {
+    if (siteMarkers[sid]) {
+      const alarm = parsedAlarms.find(a => a.site === sid);
+      const bucket = alarm ? getDurBucket(alarm.durMin) : { color: '#ff4a4a' };
+      siteMarkers[sid].setStyle({ fillColor: bucket.color, color: '#c00', fillOpacity: 0.9, radius: 7 });
+      siteMarkers[sid].bringToFront();
+    }
+  });
+  // Input sites not in any multi-site feeder
+  affSiteIds.forEach(sid => {
+    if (!allAffSites.has(sid) && siteMarkers[sid]) {
+      siteMarkers[sid].setStyle({ fillColor: '#ffd23f', color: '#b89a00', fillOpacity: 0.9, radius: 7 });
+      siteMarkers[sid].bringToFront();
+    }
+  });
+
+  document.getElementById('st-affected').textContent = allAffSites.size;
+
+  // Duration chips and bars
+  const durCounts = {};
+  DUR_BUCKETS.forEach(b => { durCounts[b.key] = 0; });
+  parsedAlarms.forEach(a => {
+    const b = getDurBucket(a.durMin);
+    durCounts[b.key]++;
+  });
+  const maxCount = Math.max(1, ...Object.values(durCounts));
+
+  let chipHtml = DUR_BUCKETS.map(b => {
+    const active = activeDurFilter === b.key ? ' active' : '';
+    return `<span class="chip${active}" data-dur="${b.key}" style="${active ? 'background:'+b.color+';border-color:'+b.color : ''}">${b.label}<span class="chip-count">${durCounts[b.key]}</span></span>`;
+  }).join('');
+  document.getElementById('dur-chips').innerHTML = chipHtml;
+
+  let barHtml = DUR_BUCKETS.map(b => {
+    const pct = (durCounts[b.key] / maxCount * 100).toFixed(0);
+    return `<div class="dur-bar" data-dur="${b.key}">
+      <span class="dur-label">${b.label}</span>
+      <div class="dur-fill-wrap"><div class="dur-fill" style="width:${pct}%;background:${b.color}"></div></div>
+      <span class="dur-count">${durCounts[b.key]}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('dur-bars').innerHTML = barHtml;
+  document.getElementById('duration-section').style.display = '';
+
+  // Summary
+  const totalMF = parsedAlarms.length;
+  const longMF = parsedAlarms.filter(a => a.durMin >= 240).length;
+  const critMF = parsedAlarms.filter(a => a.durMin >= 480).length;
+  let sumHtml = `
+    <div class="sum-row"><span class="sum-label">Total MF Events</span><span class="sum-val">${totalMF}</span></div>
+    <div class="sum-row"><span class="sum-label">4h+ (Long)</span><span class="sum-val" style="color:var(--orange)">${longMF}</span></div>
+    <div class="sum-row"><span class="sum-label">8h+ (Critical)</span><span class="sum-val" style="color:var(--red)">${critMF}</span></div>
+    <div class="sum-row"><span class="sum-label">Feeders Affected</span><span class="sum-val">${affFeeders.size}</span></div>
+    <div class="sum-row sum-total"><span class="sum-label">Total Sites Down</span><span class="sum-val" style="color:var(--red)">${allAffSites.size}</span></div>
+  `;
+  document.getElementById('summary-box').innerHTML = sumHtml;
+  document.getElementById('summary-section').style.display = '';
+
+  // Affected feeders list
+  let listHtml = '';
+  const sorted = [...affFeeders.values()].sort((a,b) => b.feeder.n - a.feeder.n);
+  sorted.forEach(({ feeder, inputSites }) => {
+    const info = DATA.feederSites[feeder.ss[0]] || {};
+    listHtml += `<div class="aff-feeder">
+      <div class="aff-name">${feeder.f.split('-').pop() || feeder.f} — ${feeder.n} sites (conf ${feeder.c})</div>
+      <div class="aff-sites">${feeder.ss.join(', ')}</div>
+      <div class="aff-office">${info.a || ''} · ${info.cc || ''}</div>
+      ${info.ph && info.ph !== 'nan' ? '<div class="aff-office">📞 ' + info.ph + '</div>' : ''}
+    </div>`;
+  });
+  const unmatched = [...affSiteIds].filter(s => !allAffSites.has(s) && !feederGroups[s]);
+  if (unmatched.length) {
+    listHtml += `<div style="margin-top:8px;font-size:11px;color:var(--muted)"><b>${unmatched.length} unmatched:</b> ${unmatched.join(', ')}</div>`;
+  }
+  document.getElementById('affected-list').innerHTML = listHtml;
+  document.getElementById('affected-section').style.display = '';
+
+  // Zoom to affected
+  if (allAffSites.size > 0) {
+    const bounds = [];
+    allAffSites.forEach(sid => { if (siteMarkers[sid]) bounds.push(siteMarkers[sid].getLatLng()); });
+    if (bounds.length) map.fitBounds(L.latLngBounds(bounds).pad(0.3));
+  }
+}
+
+function clearAlarms() {
+  document.getElementById('alarm-input').value = '';
+  parsedAlarms = []; activeDurFilter = null;
+  document.getElementById('st-affected').textContent = '0';
+  ['duration-section', 'summary-section', 'affected-section'].forEach(id => {
+    document.getElementById(id).style.display = 'none';
+  });
+  for (const m of Object.values(siteMarkers)) {
+    m.setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+  }
+  for (const fl of Object.values(feederLines)) {
+    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.35, weight: 1.5 }));
+  }
+  map.setView(CENTER, ZOOM);
+  setActiveCat('all');
+}
+
+function setActiveCat(cat) {
+  activeCat = cat;
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+
+  // Show/hide layers based on category
+  const showBg = cat === 'all' || cat === 'feeder';
+  bgMarkers.forEach(m => { m.getElement && m.setStyle({ fillOpacity: showBg ? 0.2 : 0.05 }); });
+
+  if (cat === 'mf' && parsedAlarms.length) {
+    renderAlarms();
+  } else if (cat === 'feeder') {
+    // Show only feeder-grouped sites, hide singletons
+    for (const m of Object.values(siteMarkers)) {
+      m.setStyle({ fillColor: '#2dd879', fillOpacity: 0.75, radius: 5 });
+    }
+  } else if (cat === 'all') {
+    if (parsedAlarms.length) renderAlarms();
+  }
+}
+
+function setupEvents() {
+  document.getElementById('btn-apply').addEventListener('click', applyAlarms);
+  document.getElementById('btn-clear').addEventListener('click', clearAlarms);
+  document.getElementById('alarm-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.ctrlKey) applyAlarms();
+  });
+
+  // Duration chip clicks
+  document.addEventListener('click', e => {
+    const chip = e.target.closest('.chip[data-dur]');
+    if (chip) {
+      const dur = chip.dataset.dur;
+      activeDurFilter = activeDurFilter === dur ? null : dur;
+      renderAlarms();
+      return;
+    }
+    const bar = e.target.closest('.dur-bar[data-dur]');
+    if (bar) {
+      const dur = bar.dataset.dur;
+      activeDurFilter = activeDurFilter === dur ? null : dur;
+      renderAlarms();
+      return;
+    }
+    const catBtn = e.target.closest('.cat-btn');
+    if (catBtn) {
+      setActiveCat(catBtn.dataset.cat);
+    }
+  });
+}
+
+init();
+</script>
+</body>
+</html>
