@@ -543,6 +543,11 @@ async function init() {
   buildMap();
   document.getElementById('loader').style.display = 'none';
   setupEvents();
+  const saved = loadAlarmData();
+  if (saved) {
+    document.getElementById('alarm-input').value = saved.text;
+    applyAlarms();
+  }
 }
 
 function buildMap() {
@@ -559,6 +564,7 @@ function buildMap() {
     m.bindPopup(() => buildPopup(sid, la, lo));
     bg.addLayer(m);
     bgMarkers.push(m);
+    siteMarkers[sid] = m;
   });
   bg.addTo(map);
 
@@ -730,12 +736,44 @@ function getDurBucket(durMin) {
   return DUR_BUCKETS[DUR_BUCKETS.length - 1];
 }
 
+const ALARM_STORAGE_KEY = 'plm_alarm_data';
+const ALARM_EXPIRY_MS = 15 * 60 * 1000;
+let autoClearTimer = null;
+
+function saveAlarmData(text) {
+  try {
+    localStorage.setItem(ALARM_STORAGE_KEY, JSON.stringify({ text, ts: Date.now() }));
+  } catch(e) {}
+}
+
+function loadAlarmData() {
+  try {
+    const raw = localStorage.getItem(ALARM_STORAGE_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (Date.now() - d.ts > ALARM_EXPIRY_MS) { localStorage.removeItem(ALARM_STORAGE_KEY); return null; }
+    return d;
+  } catch(e) { return null; }
+}
+
+function removeAlarmData() {
+  try { localStorage.removeItem(ALARM_STORAGE_KEY); } catch(e) {}
+}
+
+function startAutoClearTimer() {
+  if (autoClearTimer) clearTimeout(autoClearTimer);
+  const saved = loadAlarmData();
+  if (!saved) return;
+  const remaining = ALARM_EXPIRY_MS - (Date.now() - saved.ts);
+  if (remaining <= 0) { removeAlarmData(); clearAlarms(); return; }
+  autoClearTimer = setTimeout(() => { removeAlarmData(); clearAlarms(); }, remaining);
+}
+
 function applyAlarms() {
   const text = document.getElementById('alarm-input').value;
   if (!text.trim()) return;
   parsedAlarms = parseInput(text);
   if (!parsedAlarms.length) return;
-  // Calculate duration hours from timestamps
   parsedAlarms.forEach(a => { a.durHours = calcDurHours(a.time); });
   activeTypes.clear();
   activeSubs.clear();
@@ -743,6 +781,8 @@ function applyAlarms() {
   activeDurSlot = null;
   renderFilters();
   renderAlarms();
+  saveAlarmData(text);
+  startAutoClearTimer();
 }
 
 function renderFilters() {
@@ -810,8 +850,13 @@ function renderAlarms() {
   const affSiteIds = new Set(filtered.map(a => a.site));
 
   // Reset all markers
-  for (const m of Object.values(siteMarkers)) {
-    m.setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+  const fSet = new Set(Object.keys(DATA.feederSites));
+  for (const [sid, m] of Object.entries(siteMarkers)) {
+    if (fSet.has(sid)) {
+      m.setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+    } else {
+      m.setStyle({ fillColor: '#6b7590', fillOpacity: 0.2, stroke: false, radius: 2.5 });
+    }
   }
   for (const fl of Object.values(feederLines)) {
     fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.35, weight: 1.5 }));
@@ -993,13 +1038,20 @@ function renderDurSlotTable(filtered) {
 function clearAlarms() {
   document.getElementById('alarm-input').value = '';
   parsedAlarms = [];
+  removeAlarmData();
+  if (autoClearTimer) { clearTimeout(autoClearTimer); autoClearTimer = null; }
   activeTypes.clear(); activeSubs.clear(); activePM = 'ALL'; activeDurSlot = null;
   document.getElementById('st-affected').textContent = '0';
   ['filter-section', 'duration-section', 'summary-section', 'affected-section', 'table-section', 'dur-slot-section'].forEach(id => {
     document.getElementById(id).style.display = 'none';
   });
-  for (const m of Object.values(siteMarkers)) {
-    m.setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+  const fSet = new Set(Object.keys(DATA.feederSites));
+  for (const [sid, m] of Object.entries(siteMarkers)) {
+    if (fSet.has(sid)) {
+      m.setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+    } else {
+      m.setStyle({ fillColor: '#6b7590', fillOpacity: 0.2, stroke: false, radius: 2.5 });
+    }
   }
   for (const fl of Object.values(feederLines)) {
     fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.35, weight: 1.5 }));
@@ -1016,10 +1068,16 @@ function setActiveCat(cat) {
 
   if (cat === 'mf' && parsedAlarms.length) { renderAlarms(); return; }
 
+  const fSetCat = new Set(Object.keys(DATA.feederSites));
   for (const [sid, m] of Object.entries(siteMarkers)) {
     const pm = getSitePM(sid);
+    const isFeeder = fSetCat.has(sid);
     if (cat === 'all') {
-      m.setStyle({ fillColor: '#2dd879', fillOpacity: 0.75, radius: 5 });
+      if (isFeeder) {
+        m.setStyle({ fillColor: '#2dd879', fillOpacity: 0.75, radius: 5 });
+      } else {
+        m.setStyle({ fillColor: '#6b7590', fillOpacity: 0.2, stroke: false, radius: 2.5 });
+      }
       m.getElement() && (m.getElement().style.display = '');
     } else if (['edotco','umbrella','stl'].includes(cat)) {
       const target = cat.toUpperCase();
