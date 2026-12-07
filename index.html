@@ -230,6 +230,38 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .pm-chip[data-pm="STL"].active { background: #14b8a6; border-color: #14b8a6; }
 .pm-chip[data-pm="OTHER"].active { background: #6b7590; border-color: #6b7590; }
 
+/* SPRINT Sync */
+.sprint-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 4px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); cursor: pointer;
+  font-size: 11px; font-weight: 600; transition: all 0.2s;
+}
+.sprint-btn:hover { border-color: var(--accent); }
+.sprint-btn.connected { border-color: var(--green); background: rgba(45,216,121,0.1); }
+.sprint-btn.error { border-color: var(--red); background: rgba(255,74,74,0.1); }
+.sprint-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+  flex-shrink: 0;
+}
+.sprint-dot.on { background: var(--green); animation: pulse-dot 1.5s infinite; }
+.sprint-dot.err { background: var(--red); }
+@keyframes pulse-dot { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+.sprint-info {
+  padding: 8px 10px; border-radius: 6px; font-size: 11px;
+  background: var(--card); border: 1px solid var(--border); margin-bottom: 8px;
+}
+.sprint-info .si-row { display: flex; justify-content: space-between; padding: 2px 0; }
+.sprint-info .si-label { color: var(--muted); }
+.sprint-info .si-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sprint-banner {
+  padding: 6px 10px; border-radius: 4px; font-size: 11px; font-weight: 600;
+  text-align: center; margin-bottom: 6px;
+}
+.sprint-banner.warn { background: rgba(255,159,26,0.15); color: var(--orange); border: 1px solid rgba(255,159,26,0.3); }
+.sprint-banner.ok { background: rgba(45,216,121,0.1); color: var(--green); border: 1px solid rgba(45,216,121,0.25); }
+.sprint-banner.off { background: rgba(255,74,74,0.1); color: var(--red); border: 1px solid rgba(255,74,74,0.25); }
+
 @media (max-width: 768px) {
   .main { flex-direction: column-reverse; }
   .panel { width: 100%; max-height: 50vh; border-left: none; border-top: 1px solid var(--border); }
@@ -253,6 +285,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
     <span class="sr">Alarms: <span class="stat-val" id="st-affected">0</span></span>
     <span>Authorities: <span class="stat-val" id="st-auth">0</span></span>
   </div>
+  <button class="sprint-btn" id="sprint-btn" title="SPRINT Live Sync — connects to local bridge server">
+    <span class="sprint-dot" id="sprint-dot"></span>
+    <span id="sprint-btn-text">SPRINT Sync</span>
+  </button>
 </div>
 
 <div class="main">
@@ -262,12 +298,23 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <div class="legend-row"><div class="legend-dot" style="background:#2dd879"></div><span class="legend-label">Feeder Site</span></div>
       <div class="legend-row"><div class="legend-dot" style="background:#6b7590;border-color:transparent;width:8px;height:8px"></div><span class="legend-label">Singleton</span></div>
       <div id="legend-alarms"></div>
+      <div id="legend-sprint" style="display:none"><div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT 2G Down (Live)</span></div></div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
       <div class="legend-row"><div class="legend-sq" style="background:rgba(45,216,121,0.75)"></div><span class="legend-label">Zonal Office</span></div>
     </div>
   </div>
   <div class="panel">
     <div class="panel-scroll">
+
+      <div id="sprint-section" style="display:none">
+        <div class="sec-head">SPRINT Live</div>
+        <div id="sprint-banner" class="sprint-banner off">Disconnected</div>
+        <div id="sprint-info" class="sprint-info" style="display:none">
+          <div class="si-row"><span class="si-label">2G Site Down</span><span class="si-val" id="si-down">0</span></div>
+          <div class="si-row"><span class="si-label">PG Running (Umbrella)</span><span class="si-val" id="si-pg">0</span></div>
+          <div class="si-row"><span class="si-label">Last Sync</span><span class="si-val" id="si-time">-</span></div>
+        </div>
+      </div>
 
       <div class="sec-head">Alarm Input</div>
       <textarea id="alarm-input" placeholder="xsite_bot মেসেজ paste করুন...&#10;অথবা site IDs (CPCND1, CGBZD1...)&#10;অথবা tab-separated alarm export"></textarea>
@@ -701,6 +748,13 @@ function buildPopup(sid, la, lo) {
     h += `<div class="pop-row"><span class="pop-label">Alarm</span><span class="pop-val" style="color:${at.color};font-weight:700">${at.label}${alarm.sub ? ' (' + alarm.sub + ')' : ''}</span></div>`;
     if (alarm.tech) h += `<div class="pop-row"><span class="pop-label">Tech</span><span class="pop-val">${alarm.tech}</span></div>`;
     if (alarm.time) h += `<div class="pop-row"><span class="pop-label">Since</span><span class="pop-val">${alarm.time}</span></div>`;
+  }
+  // SPRINT live overlay
+  if (sprintDownMarkers[sid]) {
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">2G Site Down</span></div>`;
+  }
+  if (sprintPgSet.has(sid)) {
+    h += `<div class="pop-row"><span class="pop-label">PG Status</span><span class="pop-val" style="color:#2dd879;font-weight:700">PG Running (Umbrella)</span></div>`;
   }
   if (pm) {
     const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#ccc';
@@ -1193,6 +1247,171 @@ function setupEvents() {
     }
   });
 }
+
+// ── SPRINT Live Sync ──
+const SPRINT_WS_URL = 'ws://localhost:8790';
+const SPRINT_STALE_MS = 5 * 60 * 1000; // 5 min disconnect → clear
+let sprintWs = null, sprintConnected = false, sprintData = null;
+let sprintReconnectTimer = null, sprintStaleTimer = null;
+let sprintDownMarkers = {}, sprintPgSet = new Set();
+
+function sprintConnect() {
+  if (sprintWs && sprintWs.readyState <= 1) return;
+  sprintSetStatus('connecting');
+  try {
+    sprintWs = new WebSocket(SPRINT_WS_URL);
+  } catch(e) { sprintSetStatus('error', 'Bridge not running'); return; }
+
+  sprintWs.onopen = () => {
+    sprintConnected = true;
+    sprintSetStatus('connected');
+    if (sprintStaleTimer) { clearTimeout(sprintStaleTimer); sprintStaleTimer = null; }
+    if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
+  };
+
+  sprintWs.onmessage = (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      sprintData = d;
+      sprintRender(d);
+    } catch(e) {}
+  };
+
+  sprintWs.onclose = () => {
+    sprintConnected = false;
+    sprintSetStatus('disconnected');
+    startSprintReconnect();
+    startSprintStaleTimer();
+  };
+
+  sprintWs.onerror = () => {
+    sprintConnected = false;
+    sprintSetStatus('error', 'Cannot reach bridge');
+  };
+}
+
+function sprintDisconnect() {
+  if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
+  if (sprintStaleTimer) { clearTimeout(sprintStaleTimer); sprintStaleTimer = null; }
+  if (sprintWs) { sprintWs.onclose = null; sprintWs.close(); sprintWs = null; }
+  sprintConnected = false;
+  sprintClearOverlay();
+  sprintData = null;
+  sprintSetStatus('off');
+  document.getElementById('sprint-section').style.display = 'none';
+  document.getElementById('sprint-info').style.display = 'none';
+}
+
+function startSprintReconnect() {
+  if (sprintReconnectTimer) return;
+  sprintReconnectTimer = setInterval(() => {
+    if (!sprintConnected) sprintConnect();
+    else { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
+  }, 5000);
+}
+
+function startSprintStaleTimer() {
+  if (sprintStaleTimer) clearTimeout(sprintStaleTimer);
+  sprintStaleTimer = setTimeout(() => {
+    sprintClearOverlay();
+    sprintData = null;
+    sprintSetStatus('stale');
+  }, SPRINT_STALE_MS);
+}
+
+function sprintSetStatus(st, msg) {
+  const btn = document.getElementById('sprint-btn');
+  const dot = document.getElementById('sprint-dot');
+  const txt = document.getElementById('sprint-btn-text');
+  const banner = document.getElementById('sprint-banner');
+  const section = document.getElementById('sprint-section');
+
+  btn.className = 'sprint-btn';
+  dot.className = 'sprint-dot';
+
+  if (st === 'connected') {
+    btn.classList.add('connected'); dot.classList.add('on');
+    txt.textContent = 'SPRINT Live';
+    banner.className = 'sprint-banner ok'; banner.textContent = '● Connected — syncing live';
+    section.style.display = '';
+  } else if (st === 'connecting') {
+    txt.textContent = 'Connecting...';
+    banner.className = 'sprint-banner warn'; banner.textContent = 'Connecting to bridge...';
+    section.style.display = '';
+  } else if (st === 'disconnected') {
+    btn.classList.add('error'); dot.classList.add('err');
+    txt.textContent = 'Disconnected';
+    banner.className = 'sprint-banner off'; banner.textContent = '● Disconnected — reconnecting...';
+    section.style.display = '';
+  } else if (st === 'error') {
+    btn.classList.add('error'); dot.classList.add('err');
+    txt.textContent = 'Error';
+    banner.className = 'sprint-banner off'; banner.textContent = msg || 'Connection error';
+    section.style.display = '';
+  } else if (st === 'stale') {
+    btn.classList.add('error'); dot.classList.add('err');
+    txt.textContent = 'Stale';
+    banner.className = 'sprint-banner off';
+    banner.textContent = 'Disconnected 5+ min — live data cleared';
+    section.style.display = '';
+    document.getElementById('sprint-info').style.display = 'none';
+  } else {
+    txt.textContent = 'SPRINT Sync';
+    section.style.display = 'none';
+  }
+}
+
+function sprintRender(d) {
+  if (!d || d.status !== 'connected') return;
+  document.getElementById('sprint-info').style.display = '';
+  document.getElementById('si-down').textContent = d.down_count || 0;
+  document.getElementById('si-pg').textContent = d.pg_count || 0;
+  const syncTime = d.ts ? new Date(d.ts).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '-';
+  document.getElementById('si-time').textContent = syncTime;
+
+  // Overlay 2G Site Down on map
+  sprintClearOverlay();
+  (d.down || []).forEach(item => {
+    const m = siteMarkers[item.site];
+    if (m) {
+      m.setStyle({ fillColor: '#ef4444', color: '#fff', weight: 2, fillOpacity: 0.95, radius: 9 });
+      m.bringToFront();
+      sprintDownMarkers[item.site] = true;
+    }
+  });
+
+  // Track PG sites (show in popup)
+  sprintPgSet.clear();
+  (d.pg || []).forEach(item => { sprintPgSet.add(item.site); });
+
+  document.getElementById('legend-sprint').style.display = d.down_count ? '' : 'none';
+}
+
+function sprintClearOverlay() {
+  const fSet = new Set(Object.keys(DATA.feederSites));
+  for (const sid of Object.keys(sprintDownMarkers)) {
+    if (siteMarkers[sid]) {
+      if (fSet.has(sid)) {
+        siteMarkers[sid].setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
+      } else {
+        siteMarkers[sid].setStyle({ fillColor: '#6b7590', fillOpacity: 0.2, stroke: false, radius: 2.5 });
+      }
+    }
+  }
+  sprintDownMarkers = {};
+  sprintPgSet.clear();
+  const ls = document.getElementById('legend-sprint');
+  if (ls) ls.style.display = 'none';
+}
+
+// Toggle button
+document.getElementById('sprint-btn').addEventListener('click', () => {
+  if (sprintConnected || sprintReconnectTimer) {
+    sprintDisconnect();
+  } else {
+    sprintConnect();
+  }
+});
 
 init();
 </script>
