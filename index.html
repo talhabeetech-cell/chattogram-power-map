@@ -298,7 +298,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <div class="legend-row"><div class="legend-dot" style="background:#2dd879"></div><span class="legend-label">Feeder Site</span></div>
       <div class="legend-row"><div class="legend-dot" style="background:#6b7590;border-color:transparent;width:8px;height:8px"></div><span class="legend-label">Singleton</span></div>
       <div id="legend-alarms"></div>
-      <div id="legend-sprint" style="display:none"><div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT 2G Down (Live)</span></div></div>
+      <div id="legend-sprint" style="display:none"><div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT Site Down (Live)</span></div></div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
       <div class="legend-row"><div class="legend-sq" style="background:rgba(45,216,121,0.75)"></div><span class="legend-label">Zonal Office</span></div>
     </div>
@@ -310,7 +310,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="sec-head">SPRINT Live</div>
         <div id="sprint-banner" class="sprint-banner off">Disconnected</div>
         <div id="sprint-info" class="sprint-info" style="display:none">
-          <div class="si-row"><span class="si-label">2G Site Down</span><span class="si-val" id="si-down">0</span></div>
+          <div class="si-row"><span class="si-label">Site Down (total)</span><span class="si-val" id="si-down">0</span></div>
+          <div class="si-row"><span class="si-label">On Map</span><span class="si-val" style="color:var(--red)" id="si-mapped">0</span></div>
           <div class="si-row"><span class="si-label">PG Running (Umbrella)</span><span class="si-val" id="si-pg">0</span></div>
           <div class="si-row"><span class="si-label">Last Sync</span><span class="si-val" id="si-time">-</span></div>
         </div>
@@ -751,7 +752,8 @@ function buildPopup(sid, la, lo) {
   }
   // SPRINT live overlay
   if (sprintDownMarkers[sid]) {
-    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">2G Site Down</span></div>`;
+    const dType = sprintData?.down?.find(x => x.site === sid)?.type || 'Site Down';
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">${dType}</span></div>`;
   }
   if (sprintPgSet.has(sid)) {
     h += `<div class="pop-row"><span class="pop-label">PG Status</span><span class="pop-val" style="color:#2dd879;font-weight:700">PG Running (Umbrella)</span></div>`;
@@ -1365,6 +1367,8 @@ function sprintRender(d) {
   if (!d || d.status !== 'connected') return;
   document.getElementById('sprint-info').style.display = '';
   document.getElementById('si-down').textContent = d.down_count || 0;
+  const mappedCount = new Set((d.down || []).filter(x => siteMarkers[x.site]).map(x => x.site)).size;
+  document.getElementById('si-mapped').textContent = mappedCount;
   document.getElementById('si-pg').textContent = d.pg_count || 0;
   const syncTime = d.ts ? new Date(d.ts).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '-';
   document.getElementById('si-time').textContent = syncTime;
