@@ -99,9 +99,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .cat-btn.active { color: #fff; }
 .cat-btn[data-cat="all"].active { background: var(--accent); border-color: var(--accent); }
 .cat-btn[data-cat="mf"].active { background: var(--red); border-color: var(--red); }
-.cat-btn[data-cat="feeder"].active { background: var(--green); border-color: var(--green); }
 .cat-btn[data-cat="edotco"].active { background: var(--purple); border-color: var(--purple); }
 .cat-btn[data-cat="umbrella"].active { background: var(--orange); border-color: var(--orange); }
+.cat-btn[data-cat="stl"].active { background: #14b8a6; border-color: #14b8a6; }
 
 /* Summary box */
 .summary-box {
@@ -189,9 +189,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <div class="cat-group" id="cat-group">
         <button class="cat-btn active" data-cat="all">All Sites</button>
         <button class="cat-btn" data-cat="mf">MF Affected</button>
-        <button class="cat-btn" data-cat="feeder">Feeders</button>
-        <button class="cat-btn" data-cat="edotco">Edotco KPI</button>
-        <button class="cat-btn" data-cat="umbrella">Umbrella KPI</button>
+        <button class="cat-btn" data-cat="edotco">Edotco</button>
+        <button class="cat-btn" data-cat="umbrella">Umbrella</button>
+        <button class="cat-btn" data-cat="stl">STL</button>
       </div>
 
       <div class="sec-head">MF Alarm Input</div>
@@ -305,14 +305,35 @@ function buildMap() {
   document.getElementById('st-auth').textContent = auths.size;
 }
 
+function getSitePM(sid) {
+  const info = DATA.feederSites[sid];
+  if (info && info.pm) return info.pm.toUpperCase();
+  const s = DATA.allSites.find(a => a[0] === sid);
+  return s && s[4] ? s[4].toUpperCase() : '';
+}
+
+function getSiteTCO(sid) {
+  const info = DATA.feederSites[sid];
+  if (info && info.tco) return info.tco;
+  const s = DATA.allSites.find(a => a[0] === sid);
+  return s && s[5] ? s[5] : '';
+}
+
 function buildPopup(sid, la, lo) {
   const info = DATA.feederSites[sid];
   const siteArr = DATA.allSites.find(a => a[0] === sid);
   const nm = siteArr ? siteArr[3] : '';
+  const pm = getSitePM(sid);
+  const tco = getSiteTCO(sid);
   const fg = feederGroups[sid];
 
   let h = `<div class="site-popup"><div class="pop-id">${sid}</div>`;
   if (nm) h += `<div class="pop-name">${nm}</div>`;
+  if (pm) {
+    const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#ccc';
+    h += `<div class="pop-row"><span class="pop-label">Maintainer</span><span class="pop-val" style="color:${pmColor};font-weight:700">${pm}</span></div>`;
+  }
+  if (tco) h += `<div class="pop-row"><span class="pop-label">TowerCo Code</span><span class="pop-val" style="font-family:monospace">${tco}</span></div>`;
   h += `<div class="pop-row"><span class="pop-label">Lat, Lon</span><span class="pop-val">${la}, ${lo}</span></div>`;
   if (info) {
     if (fg) h += `<div class="pop-row"><span class="pop-label">Feeder</span><span class="pop-val">${fg.f.split('-').pop()} (${fg.n} sites, conf ${fg.c})</span></div>`;
@@ -322,6 +343,14 @@ function buildPopup(sid, la, lo) {
     if (info.cc) h += `<div class="pop-row"><span class="pop-label">Complaint</span><span class="pop-val">${info.cc}</span></div>`;
     if (info.zo) h += `<div class="pop-row"><span class="pop-label">Zonal</span><span class="pop-val">${info.zo}</span></div>`;
     if (info.ph && info.ph !== 'nan' && info.ph !== '') h += `<div class="pop-row"><span class="pop-label">Phone</span><span class="pop-val">${info.ph}</span></div>`;
+    if (info.ez) h += `<div class="pop-row"><span class="pop-label">E.Co Zone</span><span class="pop-val">${info.ez}</span></div>`;
+    if (info.pi) h += `<div class="pop-row"><span class="pop-label">Power Info</span><span class="pop-val" style="font-size:10px">${info.pi}</span></div>`;
+    if (info.it) h += `<div class="pop-row"><span class="pop-label">Infra Type</span><span class="pop-val">${info.it}</span></div>`;
+    if (info.bb) h += `<div class="pop-row"><span class="pop-label">Battery</span><span class="pop-val">${info.bb}</span></div>`;
+    if (info.bh) h += `<div class="pop-row"><span class="pop-label">Batt Health</span><span class="pop-val">${info.bh}</span></div>`;
+    if (info.dg) h += `<div class="pop-row"><span class="pop-label">DG</span><span class="pop-val">${info.dg}</span></div>`;
+    if (info.vn) h += `<div class="pop-row"><span class="pop-label">Vendor</span><span class="pop-val">${info.vn}</span></div>`;
+    if (info.pt && info.pt !== 'nan') h += `<div class="pop-row"><span class="pop-label">Platinum</span><span class="pop-val">${info.pt}</span></div>`;
   }
   h += '</div>';
   return h;
@@ -548,20 +577,57 @@ function setActiveCat(cat) {
   activeCat = cat;
   document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
 
-  // Show/hide layers based on category
-  const showBg = cat === 'all' || cat === 'feeder';
-  bgMarkers.forEach(m => { m.getElement && m.setStyle({ fillOpacity: showBg ? 0.2 : 0.05 }); });
+  const PM_COLORS = { EDOTCO: '#a78bfa', UMBRELLA: '#ff9f1a', STL: '#14b8a6', FTBL: '#6b7590' };
 
   if (cat === 'mf' && parsedAlarms.length) {
     renderAlarms();
-  } else if (cat === 'feeder') {
-    // Show only feeder-grouped sites, hide singletons
-    for (const m of Object.values(siteMarkers)) {
-      m.setStyle({ fillColor: '#2dd879', fillOpacity: 0.75, radius: 5 });
-    }
-  } else if (cat === 'all') {
-    if (parsedAlarms.length) renderAlarms();
+    return;
   }
+
+  // Reset all markers
+  for (const [sid, m] of Object.entries(siteMarkers)) {
+    const pm = getSitePM(sid);
+    if (cat === 'all') {
+      m.setStyle({ fillColor: '#2dd879', fillOpacity: 0.75, radius: 5 });
+      m.getElement() && (m.getElement().style.display = '');
+    } else if (cat === 'edotco' || cat === 'umbrella' || cat === 'stl') {
+      const target = cat.toUpperCase();
+      if (pm === target) {
+        m.setStyle({ fillColor: PM_COLORS[target] || '#2dd879', fillOpacity: 0.9, radius: 6 });
+        m.getElement() && (m.getElement().style.display = '');
+      } else {
+        m.setStyle({ fillColor: '#333', fillOpacity: 0.1, radius: 3 });
+      }
+    }
+  }
+
+  // Also handle background (singleton) markers
+  bgMarkers.forEach(bm => {
+    if (cat === 'all') {
+      bm.setStyle({ fillOpacity: 0.2, radius: 2.5 });
+    } else {
+      bm.setStyle({ fillOpacity: 0.05, radius: 1.5 });
+    }
+  });
+
+  // Feeder lines
+  for (const fl of Object.values(feederLines)) {
+    fl.lines.forEach(l => l.setStyle({ opacity: cat === 'all' ? 0.35 : 0.1 }));
+  }
+
+  // Update stats
+  if (cat === 'edotco' || cat === 'umbrella' || cat === 'stl') {
+    const target = cat.toUpperCase();
+    let count = 0;
+    for (const sid of Object.keys(siteMarkers)) {
+      if (getSitePM(sid) === target) count++;
+    }
+    document.getElementById('st-affected').textContent = count + ' ' + cat;
+  } else {
+    document.getElementById('st-affected').textContent = '0';
+  }
+
+  if (cat === 'all' && parsedAlarms.length) renderAlarms();
 }
 
 function setupEvents() {
