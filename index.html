@@ -196,6 +196,40 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .office-cc { background: rgba(74,158,255,0.85); }
 .office-zo { background: rgba(45,216,121,0.75); font-size: 9px; }
 
+/* Duration slot table */
+.dur-slot-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 8px; }
+.dur-slot-table th {
+  background: var(--card); color: var(--muted); font-weight: 700; text-transform: uppercase;
+  padding: 4px 5px; text-align: center; font-size: 9px; border-bottom: 1px solid var(--border);
+}
+.dur-slot-table th:first-child { text-align: left; }
+.dur-slot-table td { padding: 4px 5px; border-bottom: 1px solid rgba(42,49,72,0.4); text-align: center; }
+.dur-slot-table td:first-child { text-align: left; font-weight: 700; }
+.dur-slot-table tr { cursor: pointer; transition: background 0.1s; }
+.dur-slot-table tr:hover { background: rgba(74,158,255,0.08); }
+.dur-slot-table tr.active-slot { background: rgba(74,158,255,0.15); }
+.dur-slot-table .slot-sites {
+  font-size: 9px; color: var(--muted); font-family: monospace;
+  max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: left;
+}
+.dur-slot-table .cnt { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 20px; }
+.dur-slot-table .cnt-zero { color: var(--border); }
+
+/* PM filter chips */
+.pm-chip {
+  padding: 3px 8px; border-radius: 10px; font-size: 10px; font-weight: 600;
+  border: 1.5px solid var(--border); background: transparent; color: var(--muted);
+  cursor: pointer; transition: 0.15s; user-select: none;
+}
+.pm-chip:hover { border-color: var(--text); color: var(--text); }
+.pm-chip.active { color: #fff; }
+.pm-chip[data-pm="ALL"].active { background: var(--accent); border-color: var(--accent); }
+.pm-chip[data-pm="EDOTCO"].active { background: #a78bfa; border-color: #a78bfa; }
+.pm-chip[data-pm="UMBRELLA"].active { background: #ff9f1a; border-color: #ff9f1a; }
+.pm-chip[data-pm="STL"].active { background: #14b8a6; border-color: #14b8a6; }
+.pm-chip[data-pm="OTHER"].active { background: #6b7590; border-color: #6b7590; }
+
 @media (max-width: 768px) {
   .main { flex-direction: column-reverse; }
   .panel { width: 100%; max-height: 50vh; border-left: none; border-top: 1px solid var(--border); }
@@ -248,6 +282,14 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
         <div class="sec-head">Sub-Center</div>
         <div class="chip-group" id="sub-chips"></div>
+
+        <div class="sec-head">Power Maintainer</div>
+        <div class="chip-group" id="pm-chips"></div>
+      </div>
+
+      <div id="dur-slot-section" style="display:none">
+        <div class="sec-head">Duration Slots (Hours)</div>
+        <div id="dur-slot-wrap"></div>
       </div>
 
       <div class="sec-head">View Category</div>
@@ -268,7 +310,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="sec-head">Alarm Table</div>
         <div class="alarm-table-wrap">
           <table class="alarm-table" id="alarm-table">
-            <thead><tr><th>Site</th><th>Type</th><th>Sub</th><th>Info</th><th>Time</th></tr></thead>
+            <thead><tr><th>Site</th><th>Type</th><th>Sub</th><th>PM</th><th>Dur</th><th>Time</th></tr></thead>
             <tbody id="alarm-tbody"></tbody>
           </table>
         </div>
@@ -293,7 +335,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 const CENTER = [22.8, 91.3], ZOOM = 8;
 let DATA, map, siteMarkers = {}, bgMarkers = [], feederLines = {}, feederGroups = {};
 let parsedAlarms = [], activeCat = 'all';
-let activeTypes = new Set(), activeSubs = new Set(), activeDurFilter = null;
+let activeTypes = new Set(), activeSubs = new Set(), activePM = 'ALL', activeDurSlot = null;
 let officeLayer = null;
 
 const ALARM_TYPES = {
@@ -304,6 +346,48 @@ const ALARM_TYPES = {
   GCELL:{ label: 'GCELL', color: '#60a5fa', desc: '2G Cell Down' },
   LCELL:{ label: 'LCELL', color: '#2dd879', desc: '4G Cell Down' },
 };
+
+const HOUR_SLOTS = [
+  { key: '<1h', label: '<1h', min: 0, max: 1 },
+  { key: '1h', label: '1-2h', min: 1, max: 2 },
+  { key: '2h', label: '2-3h', min: 2, max: 3 },
+  { key: '3h', label: '3-4h', min: 3, max: 4 },
+  { key: '4h', label: '4-5h', min: 4, max: 5 },
+  { key: '5h', label: '5-6h', min: 5, max: 6 },
+  { key: '6h+', label: '6h+', min: 6, max: Infinity },
+];
+
+const MONTHS = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+
+function calcDurHours(timeStr) {
+  if (!timeStr) return 0;
+  const now = new Date();
+  // DD-Mon HH:MM format: "03-Dec 18:39", "12-Nov 11:47"
+  const m1 = timeStr.match(/(\d{1,2})-(\w{3})\s+(\d{1,2}):(\d{2})/);
+  if (m1) {
+    const mon = MONTHS[m1[2]];
+    if (mon !== undefined) {
+      const d = new Date(now.getFullYear(), mon, parseInt(m1[1]), parseInt(m1[3]), parseInt(m1[4]));
+      if (d > now) d.setFullYear(d.getFullYear() - 1);
+      return Math.max(0, (now - d) / 3600000);
+    }
+  }
+  // HH:MM format (today): "23:46"
+  const m2 = timeStr.match(/^(\d{1,2}):(\d{2})$/);
+  if (m2) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(m2[1]), parseInt(m2[2]));
+    if (d > now) d.setDate(d.getDate() - 1);
+    return Math.max(0, (now - d) / 3600000);
+  }
+  return 0;
+}
+
+function getHourSlot(durHours) {
+  for (const s of HOUR_SLOTS) {
+    if (durHours >= s.min && durHours < s.max) return s;
+  }
+  return HOUR_SLOTS[HOUR_SLOTS.length - 1];
+}
 
 const DUR_BUCKETS = [
   { key: '8h', label: '8h+', min: 480, color: '#dc2626' },
@@ -642,9 +726,12 @@ function applyAlarms() {
   if (!text.trim()) return;
   parsedAlarms = parseInput(text);
   if (!parsedAlarms.length) return;
+  // Calculate duration hours from timestamps
+  parsedAlarms.forEach(a => { a.durHours = calcDurHours(a.time); });
   activeTypes.clear();
   activeSubs.clear();
-  activeDurFilter = null;
+  activePM = 'ALL';
+  activeDurSlot = null;
   renderFilters();
   renderAlarms();
 }
@@ -675,6 +762,21 @@ function renderFilters() {
   }
   document.getElementById('sub-chips').innerHTML = subHtml;
 
+  // PM chips (from alarm sites)
+  const pmCounts = { ALL: parsedAlarms.length };
+  parsedAlarms.forEach(a => {
+    const pm = getSitePM(a.site) || 'OTHER';
+    pmCounts[pm] = (pmCounts[pm] || 0) + 1;
+  });
+  const PM_COLORS = { ALL: 'var(--accent)', EDOTCO: '#a78bfa', UMBRELLA: '#ff9f1a', STL: '#14b8a6', OTHER: '#6b7590' };
+  let pmHtml = '';
+  for (const [pm, count] of Object.entries(pmCounts)) {
+    const active = activePM === pm;
+    const col = PM_COLORS[pm] || '#6b7590';
+    pmHtml += `<span class="pm-chip${active ? ' active' : ''}" data-pm="${pm}" style="${active ? 'background:'+col+';border-color:'+col+';color:#fff' : ''}">${pm === 'ALL' ? 'All' : pm}<span class="chip-count" style="margin-left:3px;background:rgba(255,255,255,0.15);border-radius:8px;padding:0 3px;font-size:9px">${count}</span></span> `;
+  }
+  document.getElementById('pm-chips').innerHTML = pmHtml;
+
   document.getElementById('filter-section').style.display = '';
 }
 
@@ -682,6 +784,14 @@ function getFiltered() {
   return parsedAlarms.filter(a => {
     if (activeTypes.size > 0 && !activeTypes.has(a.type)) return false;
     if (activeSubs.size > 0 && !activeSubs.has(a.sub)) return false;
+    if (activePM !== 'ALL') {
+      const pm = getSitePM(a.site) || 'OTHER';
+      if (pm !== activePM) return false;
+    }
+    if (activeDurSlot) {
+      const slot = getHourSlot(a.durHours || 0);
+      if (slot.key !== activeDurSlot) return false;
+    }
     return true;
   });
 }
@@ -759,6 +869,9 @@ function renderAlarms() {
   document.getElementById('summary-box').innerHTML = sumHtml;
   document.getElementById('summary-section').style.display = '';
 
+  // Duration slot table (hourly buckets with per-type counts)
+  renderDurSlotTable(filtered);
+
   // Alarm table
   const filteredSet = new Set(filtered.map(a => a.site + '|' + a.type));
   let tableHtml = '';
@@ -766,12 +879,16 @@ function renderAlarms() {
     const at = ALARM_TYPES[a.type] || { color: '#6b7590', label: a.type };
     const show = filteredSet.has(a.site + '|' + a.type);
     const pm = getSitePM(a.site);
-    const pmBadge = pm ? ` <span style="color:${pm==='EDOTCO'?'#a78bfa':pm==='UMBRELLA'?'#ff9f1a':pm==='STL'?'#14b8a6':'#999'};font-size:9px">${pm.slice(0,3)}</span>` : '';
+    const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#999';
+    const pmShort = pm ? pm.slice(0, 3) : '-';
+    const durH = a.durHours || 0;
+    const durLabel = durH < 1 ? '<1h' : durH < 24 ? Math.floor(durH) + 'h' : Math.floor(durH/24) + 'd' + Math.floor(durH%24) + 'h';
     tableHtml += `<tr class="${show ? '' : 'filtered-out'}" data-site="${a.site}" data-idx="${idx}">
-      <td style="font-family:monospace;font-weight:700">${a.site}${pmBadge}</td>
+      <td style="font-family:monospace;font-weight:700">${a.site}</td>
       <td><span class="type-badge" style="background:${at.color}">${at.label}</span></td>
       <td><span class="sub-badge">${a.sub || '-'}</span></td>
-      <td style="font-size:9.5px;color:var(--muted)">${a.tech || (a.smallCell ? 'SC' : '')}${a.reason ? ' ['+a.reason+']' : ''}</td>
+      <td style="color:${pmColor};font-weight:700;font-size:9.5px">${pmShort}</td>
+      <td style="font-size:10px;font-weight:600;color:${durH>=6?'var(--red)':durH>=3?'var(--orange)':'var(--muted)'}">${durLabel}</td>
       <td style="font-size:10px">${a.time}</td>
     </tr>`;
   });
@@ -825,12 +942,49 @@ function renderAlarms() {
   if (bounds.length) map.fitBounds(L.latLngBounds(bounds).pad(0.3));
 }
 
+function renderDurSlotTable(filtered) {
+  // Build hourly slot breakdown with per-type counts
+  const slotData = {};
+  HOUR_SLOTS.forEach(s => {
+    slotData[s.key] = { mf: [], batt: [], down: [], other: [] };
+  });
+  filtered.forEach(a => {
+    const slot = getHourSlot(a.durHours || 0);
+    const bucket = a.type === 'MF' ? 'mf' : a.type === 'BATT' ? 'batt' : a.type === 'DOWN' ? 'down' : 'other';
+    slotData[slot.key][bucket].push(a.site);
+  });
+
+  let html = `<table class="dur-slot-table"><thead><tr>
+    <th>Duration</th><th style="color:#ff9f1a">MF</th><th style="color:#fbbf24">BATT</th><th style="color:#ef4444">DOWN</th><th>Other</th><th>Total</th><th>Sites</th>
+  </tr></thead><tbody>`;
+
+  HOUR_SLOTS.forEach(s => {
+    const d = slotData[s.key];
+    const total = d.mf.length + d.batt.length + d.down.length + d.other.length;
+    const allSites = [...d.mf, ...d.batt, ...d.down, ...d.other];
+    const active = activeDurSlot === s.key ? ' active-slot' : '';
+    const cz = n => n === 0 ? 'cnt cnt-zero' : 'cnt';
+    html += `<tr class="${active}" data-durslot="${s.key}">
+      <td>${s.label}</td>
+      <td class="${cz(d.mf.length)}">${d.mf.length}</td>
+      <td class="${cz(d.batt.length)}">${d.batt.length}</td>
+      <td class="${cz(d.down.length)}">${d.down.length}</td>
+      <td class="${cz(d.other.length)}">${d.other.length}</td>
+      <td class="cnt" style="color:var(--accent)">${total}</td>
+      <td class="slot-sites" title="${allSites.join(', ')}">${allSites.join(', ') || '-'}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('dur-slot-wrap').innerHTML = html;
+  document.getElementById('dur-slot-section').style.display = '';
+}
+
 function clearAlarms() {
   document.getElementById('alarm-input').value = '';
   parsedAlarms = [];
-  activeTypes.clear(); activeSubs.clear(); activeDurFilter = null;
+  activeTypes.clear(); activeSubs.clear(); activePM = 'ALL'; activeDurSlot = null;
   document.getElementById('st-affected').textContent = '0';
-  ['filter-section', 'duration-section', 'summary-section', 'affected-section', 'table-section'].forEach(id => {
+  ['filter-section', 'duration-section', 'summary-section', 'affected-section', 'table-section', 'dur-slot-section'].forEach(id => {
     document.getElementById(id).style.display = 'none';
   });
   for (const m of Object.values(siteMarkers)) {
@@ -932,6 +1086,24 @@ function setupEvents() {
     const durBar = e.target.closest('.dur-bar[data-dur]');
     if (durBar) {
       activeDurFilter = activeDurFilter === durBar.dataset.dur ? null : durBar.dataset.dur;
+      renderAlarms();
+      return;
+    }
+
+    // PM filter chips
+    const pmChip = e.target.closest('.pm-chip[data-pm]');
+    if (pmChip) {
+      activePM = pmChip.dataset.pm;
+      renderFilters();
+      renderAlarms();
+      return;
+    }
+
+    // Duration slot row click
+    const slotRow = e.target.closest('tr[data-durslot]');
+    if (slotRow) {
+      const key = slotRow.dataset.durslot;
+      activeDurSlot = activeDurSlot === key ? null : key;
       renderAlarms();
       return;
     }
