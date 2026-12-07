@@ -310,7 +310,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="sec-head">Alarm Table</div>
         <div class="alarm-table-wrap">
           <table class="alarm-table" id="alarm-table">
-            <thead><tr><th>Site</th><th>Type</th><th>Sub</th><th>PM</th><th>Dur</th><th>Time</th></tr></thead>
+            <thead><tr><th>Site</th><th>Type</th><th>Sub</th><th>PM</th><th>RAN</th><th>Dur</th><th>Time</th></tr></thead>
             <tbody id="alarm-tbody"></tbody>
           </table>
         </div>
@@ -663,6 +663,13 @@ function getSitePM(sid) {
   return s && s[4] ? s[4].toUpperCase() : '';
 }
 
+function getSiteRAN(sid) {
+  const info = DATA.feederSites[sid];
+  if (info && info.rt) return info.rt;
+  const s = DATA.allSites.find(a => a[0] === sid);
+  return s && s[6] ? s[6] : '';
+}
+
 function getSiteTCO(sid) {
   const info = DATA.feederSites[sid];
   if (info && info.tco) return info.tco;
@@ -693,6 +700,8 @@ function buildPopup(sid, la, lo) {
     const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#ccc';
     h += `<div class="pop-row"><span class="pop-label">Maintainer</span><span class="pop-val" style="color:${pmColor};font-weight:700">${pm}</span></div>`;
   }
+  const ranType = getSiteRAN(sid);
+  if (ranType) h += `<div class="pop-row"><span class="pop-label">RAN Type</span><span class="pop-val" style="font-weight:700;color:#60a5fa">${ranType}</span></div>`;
   if (tco) h += `<div class="pop-row"><span class="pop-label">TowerCo Code</span><span class="pop-val" style="font-family:monospace">${tco}</span></div>`;
   h += `<div class="pop-row"><span class="pop-label">Lat, Lon</span><span class="pop-val">${la}, ${lo}</span></div>`;
   if (info) {
@@ -881,6 +890,7 @@ function renderAlarms() {
     const pm = getSitePM(a.site);
     const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#999';
     const pmShort = pm ? pm.slice(0, 3) : '-';
+    const ranType = getSiteRAN(a.site) || a.tech || '-';
     const durH = a.durHours || 0;
     const durLabel = durH < 1 ? '<1h' : durH < 24 ? Math.floor(durH) + 'h' : Math.floor(durH/24) + 'd' + Math.floor(durH%24) + 'h';
     tableHtml += `<tr class="${show ? '' : 'filtered-out'}" data-site="${a.site}" data-idx="${idx}">
@@ -888,6 +898,7 @@ function renderAlarms() {
       <td><span class="type-badge" style="background:${at.color}">${at.label}</span></td>
       <td><span class="sub-badge">${a.sub || '-'}</span></td>
       <td style="color:${pmColor};font-weight:700;font-size:9.5px">${pmShort}</td>
+      <td style="font-size:9px;color:#60a5fa;font-weight:600">${ranType}</td>
       <td style="font-size:10px;font-weight:600;color:${durH>=6?'var(--red)':durH>=3?'var(--orange)':'var(--muted)'}">${durLabel}</td>
       <td style="font-size:10px">${a.time}</td>
     </tr>`;
