@@ -444,7 +444,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="sec-head">Alarm Table</div>
         <div class="alarm-table-wrap">
           <table class="alarm-table" id="alarm-table">
-            <thead><tr><th>Site</th><th>Type</th><th>Sub</th><th>PM</th><th>RAN</th><th>Dur</th><th>Time</th></tr></thead>
+            <thead><tr><th>Site</th><th>Type</th><th>Sub</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th></tr></thead>
             <tbody id="alarm-tbody"></tbody>
           </table>
         </div>
@@ -1089,7 +1089,9 @@ function renderAlarms() {
     const pm = getSitePM(a.site);
     const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#999';
     const pmShort = pm ? pm.slice(0, 3) : '-';
-    const ranType = getSiteRAN(a.site) || a.tech || '-';
+    const sp = sprintSiteProfiles[a.site];
+    const siteType = sp ? sp.st : '';
+    const stShortA = siteType==='MACRO'?'MAC':siteType==='MICRO'?'MIC':siteType==='SMALL CELL'?'SC':siteType==='IBS'?'IBS':siteType==='LIGHT COLO'?'LC':siteType||'-';
     const durH = a.durHours || 0;
     const durLabel = durH < 1 ? '<1h' : durH < 24 ? Math.floor(durH) + 'h' : Math.floor(durH/24) + 'd' + Math.floor(durH%24) + 'h';
     tableHtml += `<tr class="${show ? '' : 'filtered-out'}" data-site="${a.site}" data-idx="${idx}">
@@ -1097,7 +1099,7 @@ function renderAlarms() {
       <td><span class="type-badge" style="background:${at.color}">${at.label}</span></td>
       <td><span class="sub-badge">${a.sub || '-'}</span></td>
       <td style="color:${pmColor};font-weight:700;font-size:9.5px">${pmShort}</td>
-      <td style="font-size:9px;color:#60a5fa;font-weight:600">${ranType}</td>
+      <td style="font-size:9px;color:#60a5fa;font-weight:600">${stShortA}</td>
       <td style="font-size:10px;font-weight:600;color:${durH>=6?'var(--red)':durH>=3?'var(--orange)':'var(--muted)'}">${durLabel}</td>
       <td style="font-size:10px">${a.time}</td>
     </tr>`;
@@ -1353,7 +1355,7 @@ const SPRINT_WS_URL = 'ws://localhost:8790';
 const SPRINT_STALE_MS = 5 * 60 * 1000; // 5 min disconnect → clear
 let sprintWs = null, sprintConnected = false, sprintData = null;
 let sprintReconnectTimer = null, sprintStaleTimer = null;
-let sprintDownMarkers = {}, sprintPgSet = new Set();
+let sprintDownMarkers = {}, sprintPgSet = new Set(), sprintSiteProfiles = {};
 
 function sprintConnect() {
   if (sprintWs && sprintWs.readyState <= 1) return;
@@ -1509,6 +1511,14 @@ function sprintRender(d) {
     }
   });
 
+  // Build site profiles from SPRINT data for use in alarm table
+  const allEntries = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])];
+  allEntries.forEach(x => {
+    if (x.site && !sprintSiteProfiles[x.site]) {
+      sprintSiteProfiles[x.site] = { st: x.st||'', pm: x.pm||'', sc: x.subcenter||'', ci: x.ci||'' };
+    }
+  });
+
   // Track PG sites
   sprintPgSet.clear();
   (d.pg || []).forEach(item => { sprintPgSet.add(item.site); });
@@ -1621,7 +1631,61 @@ function ctgBuildChips(all) {
     chips.querySelectorAll('.ctg-chip').forEach(x => x.classList.remove('active'));
     c.classList.add('active');
     ctgBuildTable(null);
+    ctgMapHighlight();
   }));
+}
+
+function ctgMapHighlight() {
+  if (!sprintData) return;
+  const d = sprintData;
+  const allCtg = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])].filter(x => x.ci === 'CHATTOGRAM');
+  const tabList = ctgActiveTab === 'down' ? (d.down||[]) : ctgActiveTab === 'mf' ? (d.mf||[]) : (d.batt||[]);
+  let filtered = tabList.filter(x => x.ci === 'CHATTOGRAM');
+  if (ctgActiveSC) filtered = filtered.filter(x => x.subcenter === ctgActiveSC);
+  const highlightSet = new Set(filtered.map(x => x.site));
+  const ctgSet = new Set(allCtg.map(x => x.site));
+
+  if (!ctgActiveSC) {
+    // "All" clicked — restore normal SPRINT overlay
+    sprintRender(d);
+    if (ctgSet.size) {
+      const bounds = [];
+      ctgSet.forEach(sid => { if (siteMarkers[sid]) bounds.push(siteMarkers[sid].getLatLng()); });
+      if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds).pad(0.15));
+    }
+    return;
+  }
+
+  // Dim all markers
+  const fSet = new Set(Object.keys(DATA.feederSites));
+  for (const [sid, m] of Object.entries(siteMarkers)) {
+    if (highlightSet.has(sid)) continue;
+    if (fSet.has(sid)) {
+      m.setStyle({ fillColor: '#2dd879', fillOpacity: 0.08, radius: 3, color: '#1a9e55', weight: 0.5 });
+    } else {
+      m.setStyle({ fillColor: '#6b7590', fillOpacity: 0.04, stroke: false, radius: 1.5 });
+    }
+  }
+  for (const fl of Object.values(feederLines)) {
+    fl.lines.forEach(l => l.setStyle({ opacity: 0.05 }));
+  }
+
+  // Highlight filtered sites with bright color + larger radius
+  const bounds = [];
+  filtered.forEach(x => {
+    const m = siteMarkers[x.site];
+    if (!m) return;
+    const isDown = (d.down||[]).some(dd => dd.site === x.site);
+    const isMf = (d.mf||[]).some(dd => dd.site === x.site);
+    const color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : '#facc15';
+    m.setStyle({ fillColor: color, color: '#fff', weight: 2.5, fillOpacity: 1, radius: 10 });
+    m.bringToFront();
+    bounds.push(m.getLatLng());
+  });
+
+  // Zoom to highlighted area
+  if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds).pad(0.2));
+  else if (bounds.length === 1) map.setView(bounds[0], 13);
 }
 
 function ctgBuildTable(all) {
@@ -1669,6 +1733,7 @@ document.querySelectorAll('.ctg-tab').forEach(tab => {
     ctgActiveTab = tab.dataset.ctab;
     ctgActiveSC = '';
     ctgRender(sprintData);
+    ctgMapHighlight();
   });
 });
 
