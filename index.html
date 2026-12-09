@@ -261,6 +261,27 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .sprint-banner.warn { background: rgba(255,159,26,0.15); color: var(--orange); border: 1px solid rgba(255,159,26,0.3); }
 .sprint-banner.ok { background: rgba(45,216,121,0.1); color: var(--green); border: 1px solid rgba(45,216,121,0.25); }
 .sprint-banner.off { background: rgba(255,74,74,0.1); color: var(--red); border: 1px solid rgba(255,74,74,0.25); }
+.sprint-tabs { display:flex; gap:0; margin:6px 0 0; }
+.sprint-tab { flex:1; padding:5px 0; text-align:center; font-size:10px; font-weight:600;
+  background:var(--card); border:1px solid var(--border); cursor:pointer; color:var(--muted); }
+.sprint-tab:first-child { border-radius:4px 0 0 4px; }
+.sprint-tab:last-child { border-radius:0 4px 4px 0; }
+.sprint-tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.sprint-tab .tab-count { font-size:9px; opacity:.8; }
+.sprint-filters { display:flex; gap:4px; margin:6px 0; }
+.sprint-filters select { flex:1; font-size:10px; padding:3px 4px; background:var(--card);
+  color:var(--fg); border:1px solid var(--border); border-radius:4px; }
+.sprint-tbl-wrap { max-height:260px; overflow-y:auto; margin-bottom:8px; }
+.sprint-tbl { width:100%; border-collapse:collapse; font-size:10px; }
+.sprint-tbl th { position:sticky; top:0; background:var(--bg); color:var(--muted);
+  font-weight:600; text-align:left; padding:3px 4px; border-bottom:1px solid var(--border); }
+.sprint-tbl td { padding:2px 4px; border-bottom:1px solid rgba(255,255,255,0.04); white-space:nowrap; }
+.sprint-tbl tr:hover td { background:rgba(74,158,255,0.08); }
+.sprint-tbl .col-site { color:var(--accent); font-weight:600; }
+.sprint-tbl .col-time { color:var(--muted); }
+.sprint-tbl .col-mf { color:var(--orange); }
+.sprint-tbl .col-batt { color:#facc15; }
+.sprint-tbl .col-down { color:var(--red); }
 
 @media (max-width: 768px) {
   .main { flex-direction: column-reverse; }
@@ -298,7 +319,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <div class="legend-row"><div class="legend-dot" style="background:#2dd879"></div><span class="legend-label">Feeder Site</span></div>
       <div class="legend-row"><div class="legend-dot" style="background:#6b7590;border-color:transparent;width:8px;height:8px"></div><span class="legend-label">Singleton</span></div>
       <div id="legend-alarms"></div>
-      <div id="legend-sprint" style="display:none"><div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT Site Down (Live)</span></div></div>
+      <div id="legend-sprint" style="display:none">
+        <div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT Down (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#ff9f1a;border:1px solid #fff"></div><span class="legend-label">Mains Fail (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#facc15;border:1px solid #fff"></div><span class="legend-label">Battery Alarm (Live)</span></div>
+      </div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
       <div class="legend-row"><div class="legend-sq" style="background:rgba(45,216,121,0.75)"></div><span class="legend-label">Zonal Office</span></div>
     </div>
@@ -310,10 +335,28 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="sec-head">SPRINT Live</div>
         <div id="sprint-banner" class="sprint-banner off">Disconnected</div>
         <div id="sprint-info" class="sprint-info" style="display:none">
-          <div class="si-row"><span class="si-label">Site Down (total)</span><span class="si-val" id="si-down">0</span></div>
+          <div class="si-row"><span class="si-label">Site Down</span><span class="si-val" style="color:var(--red)" id="si-down">0</span></div>
+          <div class="si-row"><span class="si-label">Mains Fail</span><span class="si-val" style="color:var(--orange)" id="si-mf">0</span></div>
+          <div class="si-row"><span class="si-label">Battery Alarm</span><span class="si-val" style="color:#facc15" id="si-batt">0</span></div>
           <div class="si-row"><span class="si-label">On Map</span><span class="si-val" style="color:var(--red)" id="si-mapped">0</span></div>
           <div class="si-row"><span class="si-label">PG Running (Umbrella)</span><span class="si-val" id="si-pg">0</span></div>
           <div class="si-row"><span class="si-label">Last Sync</span><span class="si-val" id="si-time">-</span></div>
+        </div>
+        <div id="sprint-tables" style="display:none">
+          <div class="sprint-filters">
+            <select id="sf-subcenter"><option value="">All Subcenter</option></select>
+            <select id="sf-stype"><option value="">All Site Type</option></select>
+          </div>
+          <div class="sprint-tabs">
+            <div class="sprint-tab active" data-tab="down">Down <span class="tab-count" id="tc-down"></span></div>
+            <div class="sprint-tab" data-tab="mf">MF <span class="tab-count" id="tc-mf"></span></div>
+            <div class="sprint-tab" data-tab="batt">Batt <span class="tab-count" id="tc-batt"></span></div>
+          </div>
+          <div class="sprint-tbl-wrap" id="sprint-tbl-wrap">
+            <table class="sprint-tbl"><thead><tr>
+              <th>Site</th><th>Type</th><th>Time</th><th>SC</th><th>ST</th>
+            </tr></thead><tbody id="sprint-tbody"></tbody></table>
+          </div>
         </div>
       </div>
 
@@ -752,8 +795,20 @@ function buildPopup(sid, la, lo) {
   }
   // SPRINT live overlay
   if (sprintDownMarkers[sid]) {
-    const dType = sprintData?.down?.find(x => x.site === sid)?.type || 'Site Down';
-    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">${dType}</span></div>`;
+    const dItem = sprintData?.down?.find(x => x.site === sid);
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">${dItem?.type||'Site Down'}</span></div>`;
+    if (dItem?.time) h += `<div class="pop-row"><span class="pop-label">Down Since</span><span class="pop-val">${dItem.time}</span></div>`;
+    if (dItem?.reason) h += `<div class="pop-row"><span class="pop-label">Reason</span><span class="pop-val">${dItem.reason}</span></div>`;
+  }
+  if (sprintMfMarkers[sid]) {
+    const mfItem = sprintData?.mf?.find(x => x.site === sid);
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ff9f1a;font-weight:700">Mains Fail</span></div>`;
+    if (mfItem?.time) h += `<div class="pop-row"><span class="pop-label">MF Since</span><span class="pop-val">${mfItem.time}</span></div>`;
+  }
+  if (sprintBattMarkers[sid]) {
+    const bItem = sprintData?.batt?.find(x => x.site === sid);
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#facc15;font-weight:700">Battery Alarm</span></div>`;
+    if (bItem?.time) h += `<div class="pop-row"><span class="pop-label">Batt Since</span><span class="pop-val">${bItem.time}</span></div>`;
   }
   if (sprintPgSet.has(sid)) {
     h += `<div class="pop-row"><span class="pop-label">PG Status</span><span class="pop-val" style="color:#2dd879;font-weight:700">PG Running (Umbrella)</span></div>`;
@@ -1302,6 +1357,7 @@ function sprintDisconnect() {
   sprintSetStatus('off');
   document.getElementById('sprint-section').style.display = 'none';
   document.getElementById('sprint-info').style.display = 'none';
+  document.getElementById('sprint-tables').style.display = 'none';
 }
 
 function startSprintReconnect() {
@@ -1357,23 +1413,31 @@ function sprintSetStatus(st, msg) {
     banner.textContent = 'Disconnected 5+ min — live data cleared';
     section.style.display = '';
     document.getElementById('sprint-info').style.display = 'none';
+    document.getElementById('sprint-tables').style.display = 'none';
   } else {
     txt.textContent = 'SPRINT Sync';
     section.style.display = 'none';
   }
 }
 
+let sprintActiveTab = 'down';
+let sprintMfMarkers = {}, sprintBattMarkers = {};
+
 function sprintRender(d) {
   if (!d || d.status !== 'connected') return;
   document.getElementById('sprint-info').style.display = '';
+  document.getElementById('sprint-tables').style.display = '';
   document.getElementById('si-down').textContent = d.down_count || 0;
-  const mappedCount = new Set((d.down || []).filter(x => siteMarkers[x.site]).map(x => x.site)).size;
+  document.getElementById('si-mf').textContent = d.mf_count || 0;
+  document.getElementById('si-batt').textContent = d.batt_count || 0;
+  const allDown = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])];
+  const mappedCount = new Set(allDown.filter(x => siteMarkers[x.site]).map(x => x.site)).size;
   document.getElementById('si-mapped').textContent = mappedCount;
   document.getElementById('si-pg').textContent = d.pg_count || 0;
   const syncTime = d.ts ? new Date(d.ts).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '-';
   document.getElementById('si-time').textContent = syncTime;
 
-  // Overlay 2G Site Down on map
+  // Overlay Site Down (red), MF (orange), Battery (yellow) on map
   sprintClearOverlay();
   (d.down || []).forEach(item => {
     const m = siteMarkers[item.site];
@@ -1383,17 +1447,82 @@ function sprintRender(d) {
       sprintDownMarkers[item.site] = true;
     }
   });
+  (d.mf || []).forEach(item => {
+    const m = siteMarkers[item.site];
+    if (m && !sprintDownMarkers[item.site]) {
+      m.setStyle({ fillColor: '#ff9f1a', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 7 });
+      m.bringToFront();
+      sprintMfMarkers[item.site] = true;
+    }
+  });
+  (d.batt || []).forEach(item => {
+    const m = siteMarkers[item.site];
+    if (m && !sprintDownMarkers[item.site] && !sprintMfMarkers[item.site]) {
+      m.setStyle({ fillColor: '#facc15', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
+      m.bringToFront();
+      sprintBattMarkers[item.site] = true;
+    }
+  });
 
-  // Track PG sites (show in popup)
+  // Track PG sites
   sprintPgSet.clear();
   (d.pg || []).forEach(item => { sprintPgSet.add(item.site); });
 
-  document.getElementById('legend-sprint').style.display = d.down_count ? '' : 'none';
+  // Build filter options
+  const subcenters = new Set(), stypes = new Set();
+  allDown.forEach(x => { if(x.subcenter) subcenters.add(x.subcenter); if(x.st) stypes.add(x.st); });
+  _buildSelect('sf-subcenter', 'All Subcenter', [...subcenters].sort());
+  _buildSelect('sf-stype', 'All Site Type', [...stypes].sort());
+
+  // Tab counts
+  document.getElementById('tc-down').textContent = `(${(d.down||[]).length})`;
+  document.getElementById('tc-mf').textContent = `(${(d.mf||[]).length})`;
+  document.getElementById('tc-batt').textContent = `(${(d.batt||[]).length})`;
+
+  sprintBuildTable(d);
+  document.getElementById('legend-sprint').style.display = (d.down_count || d.mf_count || d.batt_count) ? '' : 'none';
 }
+
+function _buildSelect(id, label, opts) {
+  const sel = document.getElementById(id);
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">${label}</option>` + opts.map(o => `<option value="${o}">${o}</option>`).join('');
+  if (cur && opts.includes(cur)) sel.value = cur;
+}
+
+function sprintBuildTable(d) {
+  if (!d) d = sprintData;
+  if (!d) return;
+  const tab = sprintActiveTab;
+  const list = tab === 'down' ? (d.down||[]) : tab === 'mf' ? (d.mf||[]) : (d.batt||[]);
+  const sc = document.getElementById('sf-subcenter').value;
+  const st = document.getElementById('sf-stype').value;
+  const filtered = list.filter(x => (!sc || x.subcenter === sc) && (!st || x.st === st));
+  const tbody = document.getElementById('sprint-tbody');
+  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
+  const cls = tab === 'down' ? 'col-down' : tab === 'mf' ? 'col-mf' : 'col-batt';
+  tbody.innerHTML = filtered.map(x =>
+    `<tr><td class="col-site">${x.site}</td><td class="${cls}">${x.type||''}</td><td class="col-time">${x.time||''}</td><td>${x.subcenter||''}</td><td>${x.st||''}</td></tr>`
+  ).join('');
+}
+
+// Tab click handlers
+document.querySelectorAll('.sprint-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.sprint-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    sprintActiveTab = tab.dataset.tab;
+    sprintBuildTable(sprintData);
+  });
+});
+// Filter handlers
+document.getElementById('sf-subcenter').addEventListener('change', () => sprintBuildTable(sprintData));
+document.getElementById('sf-stype').addEventListener('change', () => sprintBuildTable(sprintData));
 
 function sprintClearOverlay() {
   const fSet = new Set(Object.keys(DATA.feederSites));
-  for (const sid of Object.keys(sprintDownMarkers)) {
+  const allMarked = {...sprintDownMarkers, ...sprintMfMarkers, ...sprintBattMarkers};
+  for (const sid of Object.keys(allMarked)) {
     if (siteMarkers[sid]) {
       if (fSet.has(sid)) {
         siteMarkers[sid].setStyle({ fillColor: '#2dd879', color: '#1a9e55', fillOpacity: 0.75, radius: 5 });
@@ -1403,6 +1532,8 @@ function sprintClearOverlay() {
     }
   }
   sprintDownMarkers = {};
+  sprintMfMarkers = {};
+  sprintBattMarkers = {};
   sprintPgSet.clear();
   const ls = document.getElementById('legend-sprint');
   if (ls) ls.style.display = 'none';
