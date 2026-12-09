@@ -1435,7 +1435,7 @@ function sprintStartPolling() {
   if (sprintWs) { sprintWs.onclose = null; sprintWs.close(); sprintWs = null; }
   sprintSetStatus('connecting');
   sprintPoll();
-  sprintPollTimer = setInterval(sprintPoll, 20000);
+  sprintPollTimer = setInterval(sprintPoll, 30000);
 }
 
 function sprintStopPolling() {
