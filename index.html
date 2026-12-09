@@ -1383,21 +1383,24 @@ function setupEvents() {
 }
 
 // ── SPRINT Live Sync ──
-const SPRINT_WS_URL = 'ws://localhost:8790';
+const SPRINT_WS_URL = `ws://${window.location.hostname || 'localhost'}:8790`;
 const SPRINT_STALE_MS = 5 * 60 * 1000; // 5 min disconnect → clear
+const SPRINT_IS_REMOTE = location.protocol === 'https:';
 let sprintWs = null, sprintConnected = false, sprintData = null;
 let sprintReconnectTimer = null, sprintStaleTimer = null;
 let sprintDownMarkers = {}, sprintPgSet = new Set(), sprintSiteProfiles = {};
+let sprintPollTimer = null, sprintWsFailCount = 0, sprintUsePolling = false;
 
 function sprintConnect() {
+  if (SPRINT_IS_REMOTE || sprintUsePolling) { sprintStartPolling(); return; }
   if (sprintWs && sprintWs.readyState <= 1) return;
   sprintSetStatus('connecting');
   try {
     sprintWs = new WebSocket(SPRINT_WS_URL);
-  } catch(e) { sprintSetStatus('error', 'Bridge not running'); return; }
+  } catch(e) { sprintWsFailCount++; if(sprintWsFailCount>=2){sprintStartPolling();return;} sprintSetStatus('error', 'Bridge not running'); return; }
 
   sprintWs.onopen = () => {
-    sprintConnected = true;
+    sprintConnected = true; sprintWsFailCount = 0;
     sprintSetStatus('connected');
     if (sprintStaleTimer) { clearTimeout(sprintStaleTimer); sprintStaleTimer = null; }
     if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
@@ -1412,7 +1415,8 @@ function sprintConnect() {
   };
 
   sprintWs.onclose = () => {
-    sprintConnected = false;
+    sprintConnected = false; sprintWsFailCount++;
+    if (sprintWsFailCount >= 2) { sprintStartPolling(); return; }
     sprintSetStatus('disconnected');
     startSprintReconnect();
     startSprintStaleTimer();
@@ -1424,11 +1428,42 @@ function sprintConnect() {
   };
 }
 
+function sprintStartPolling() {
+  if (sprintPollTimer) return;
+  sprintUsePolling = true;
+  if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
+  if (sprintWs) { sprintWs.onclose = null; sprintWs.close(); sprintWs = null; }
+  sprintSetStatus('connecting');
+  sprintPoll();
+  sprintPollTimer = setInterval(sprintPoll, 20000);
+}
+
+function sprintStopPolling() {
+  if (sprintPollTimer) { clearInterval(sprintPollTimer); sprintPollTimer = null; }
+  sprintUsePolling = false;
+}
+
+function sprintPoll() {
+  fetch('sprint_live.json?_=' + Date.now(), {cache: 'no-store'})
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || !d.ts) return;
+      const age = (Date.now() - new Date(d.ts).getTime()) / 1000;
+      if (age > 300) { sprintSetStatus('stale'); return; }
+      sprintConnected = true;
+      sprintData = d;
+      sprintSetStatus('connected', 'HTTP sync' + (age > 30 ? ' (~' + Math.round(age) + 's ago)' : ''));
+      sprintRender(d);
+    })
+    .catch(() => { sprintSetStatus('error', 'No live data yet'); });
+}
+
 function sprintDisconnect() {
+  sprintStopPolling();
   if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
   if (sprintStaleTimer) { clearTimeout(sprintStaleTimer); sprintStaleTimer = null; }
   if (sprintWs) { sprintWs.onclose = null; sprintWs.close(); sprintWs = null; }
-  sprintConnected = false;
+  sprintConnected = false; sprintWsFailCount = 0;
   sprintClearOverlay();
   sprintData = null;
   sprintSetStatus('off');
@@ -1468,7 +1503,7 @@ function sprintSetStatus(st, msg) {
   if (st === 'connected') {
     btn.classList.add('connected'); dot.classList.add('on');
     txt.textContent = 'SPRINT Live';
-    banner.className = 'sprint-banner ok'; banner.textContent = '● Connected — syncing live';
+    banner.className = 'sprint-banner ok'; banner.textContent = msg ? '● ' + msg : '● Connected — syncing live';
     section.style.display = '';
   } else if (st === 'connecting') {
     txt.textContent = 'Connecting...';
