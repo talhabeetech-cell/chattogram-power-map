@@ -346,6 +346,16 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           <div class="sprint-filters">
             <select id="sf-subcenter"><option value="">All Subcenter</option></select>
             <select id="sf-stype"><option value="">All Site Type</option></select>
+            <select id="sf-hour">
+              <option value="">All Hours</option>
+              <option value="0-1">&lt; 1h</option>
+              <option value="1-2">1–2h</option>
+              <option value="2-3">2–3h</option>
+              <option value="3-4">3–4h</option>
+              <option value="4-5">4–5h</option>
+              <option value="5-6">5–6h</option>
+              <option value="6+">6h+</option>
+            </select>
           </div>
           <div class="sprint-tabs">
             <div class="sprint-tab active" data-tab="down">Down <span class="tab-count" id="tc-down"></span></div>
@@ -354,7 +364,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           </div>
           <div class="sprint-tbl-wrap" id="sprint-tbl-wrap">
             <table class="sprint-tbl"><thead><tr>
-              <th>Site</th><th>Type</th><th>Time</th><th>SC</th><th>ST</th>
+              <th>Site</th><th>Type</th><th>Time</th><th>Dur</th><th>SC</th><th>ST</th>
             </tr></thead><tbody id="sprint-tbody"></tbody></table>
           </div>
         </div>
@@ -1490,6 +1500,25 @@ function _buildSelect(id, label, opts) {
   if (cur && opts.includes(cur)) sel.value = cur;
 }
 
+function _calcDur(tsRaw) {
+  if (!tsRaw) return { h: 0, m: 0, text: '', hours: 0 };
+  const start = new Date(tsRaw.replace('Z',''));
+  const now = new Date();
+  const diffMs = now - start;
+  if (diffMs < 0) return { h: 0, m: 0, text: '0m', hours: 0 };
+  const totalMin = Math.floor(diffMs / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return { h, m, text: h > 0 ? `${h}h${m}m` : `${m}m`, hours: totalMin / 60 };
+}
+
+function _matchHourFilter(hours, filter) {
+  if (!filter) return true;
+  if (filter === '6+') return hours >= 6;
+  const [lo, hi] = filter.split('-').map(Number);
+  return hours >= lo && hours < hi;
+}
+
 function sprintBuildTable(d) {
   if (!d) d = sprintData;
   if (!d) return;
@@ -1497,12 +1526,19 @@ function sprintBuildTable(d) {
   const list = tab === 'down' ? (d.down||[]) : tab === 'mf' ? (d.mf||[]) : (d.batt||[]);
   const sc = document.getElementById('sf-subcenter').value;
   const st = document.getElementById('sf-stype').value;
-  const filtered = list.filter(x => (!sc || x.subcenter === sc) && (!st || x.st === st));
+  const hr = document.getElementById('sf-hour').value;
+  const enriched = list.map(x => ({ ...x, _dur: _calcDur(x.ts_raw) }));
+  const filtered = enriched.filter(x =>
+    (!sc || x.subcenter === sc) && (!st || x.st === st) && _matchHourFilter(x._dur.hours, hr)
+  );
+  // Sort by duration descending (longest first)
+  filtered.sort((a, b) => b._dur.hours - a._dur.hours);
   const tbody = document.getElementById('sprint-tbody');
-  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
+  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
   const cls = tab === 'down' ? 'col-down' : tab === 'mf' ? 'col-mf' : 'col-batt';
+  const durColor = h => h >= 6 ? '#ef4444' : h >= 4 ? '#ff9f1a' : h >= 2 ? '#facc15' : 'var(--muted)';
   tbody.innerHTML = filtered.map(x =>
-    `<tr><td class="col-site">${x.site}</td><td class="${cls}">${x.type||''}</td><td class="col-time">${x.time||''}</td><td>${x.subcenter||''}</td><td>${x.st||''}</td></tr>`
+    `<tr><td class="col-site">${x.site}</td><td class="${cls}">${x.type||''}</td><td class="col-time">${x.time||''}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td>${x.subcenter||''}</td><td>${x.st||''}</td></tr>`
   ).join('');
 }
 
@@ -1518,6 +1554,7 @@ document.querySelectorAll('.sprint-tab').forEach(tab => {
 // Filter handlers
 document.getElementById('sf-subcenter').addEventListener('change', () => sprintBuildTable(sprintData));
 document.getElementById('sf-stype').addEventListener('change', () => sprintBuildTable(sprintData));
+document.getElementById('sf-hour').addEventListener('change', () => sprintBuildTable(sprintData));
 
 function sprintClearOverlay() {
   const fSet = new Set(Object.keys(DATA.feederSites));
