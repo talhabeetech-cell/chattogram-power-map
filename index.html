@@ -300,6 +300,26 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .ctg-tab:first-child { border-radius:4px 0 0 4px; }
 .ctg-tab:last-child { border-radius:0 4px 4px 0; }
 .ctg-tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.ctg-matrix-tabs { display:flex; gap:0; margin:6px 0 4px; }
+.ctg-mtab { flex:1; padding:3px 0; text-align:center; font-size:8.5px; font-weight:600;
+  background:var(--bg); border:1px solid var(--border); cursor:pointer; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
+.ctg-mtab:first-child { border-radius:3px 0 0 3px; }
+.ctg-mtab:last-child { border-radius:0 3px 3px 0; }
+.ctg-mtab.active { background:var(--card); color:var(--text); border-color:var(--accent); }
+.ctg-matrix { width:100%; border-collapse:collapse; font-size:9px; margin-bottom:6px; }
+.ctg-matrix th { position:sticky; top:0; background:var(--bg); color:var(--muted); font-weight:600;
+  padding:3px 2px; text-align:center; font-size:8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+.ctg-matrix th:first-child { text-align:left; min-width:70px; }
+.ctg-matrix td { padding:2px 2px; text-align:center; border-bottom:1px solid rgba(255,255,255,0.03); font-variant-numeric:tabular-nums; }
+.ctg-matrix td:first-child { text-align:left; font-weight:600; font-size:8.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:85px; }
+.ctg-matrix tr:hover td { background:rgba(74,158,255,0.06); }
+.ctg-matrix .cnt-zero { color:var(--border); }
+.ctg-matrix .cnt-hot { color:#ef4444; font-weight:700; }
+.ctg-matrix .cnt-warm { color:#ff9f1a; font-weight:700; }
+.ctg-matrix .cnt-ok { color:var(--text); font-weight:600; }
+.ctg-matrix .col-total { color:var(--accent); font-weight:700; border-left:1px solid var(--border); }
+.ctg-matrix .pg-mf-warn { color:#ef4444; font-weight:800; background:rgba(255,74,74,0.12); border-left:1px solid var(--border); }
+.ctg-matrix .pg-mf-ok { color:var(--muted); border-left:1px solid var(--border); }
 
 @media (max-width: 768px) {
   .main { flex-direction: column-reverse; }
@@ -399,6 +419,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <table class="sprint-tbl"><thead><tr>
               <th>Site</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th>
             </tr></thead><tbody id="ctg-tbody"></tbody></table>
+          </div>
+          <div class="ctg-matrix-tabs" id="ctg-mtabs">
+            <div class="ctg-mtab active" data-mv="subcenter">By Subcenter</div>
+            <div class="ctg-mtab" data-mv="sitetype">By Site Type</div>
+          </div>
+          <div class="sprint-tbl-wrap" style="max-height:200px">
+            <table class="ctg-matrix" id="ctg-matrix"></table>
           </div>
         </div>
       </div>
@@ -1616,6 +1643,7 @@ function ctgRender(d) {
   document.getElementById('ctg-tc-batt').textContent = `(${all.batt.length})`;
   ctgBuildChips(all);
   ctgBuildTable(all);
+  ctgBuildMatrix(all);
 }
 
 function ctgBuildChips(all) {
@@ -1724,6 +1752,134 @@ function ctgBuildTable(all) {
     `<tr><td class="col-site">${x.site}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
   ).join('');
 }
+
+// === CTG Duration Slot Matrix ===
+let ctgMatrixView = 'subcenter';
+const HOUR_KEYS = ['<1h','1-2h','2-3h','3-4h','4-5h','5-6h','6h+'];
+
+function _hourBucket(hours) {
+  if (hours >= 6) return '6h+';
+  if (hours >= 5) return '5-6h';
+  if (hours >= 4) return '4-5h';
+  if (hours >= 3) return '3-4h';
+  if (hours >= 2) return '2-3h';
+  if (hours >= 1) return '1-2h';
+  return '<1h';
+}
+
+function ctgBuildMatrix(all) {
+  if (!all) {
+    const d = sprintData;
+    if (!d) return;
+    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM') };
+  }
+  const list = all[ctgActiveTab] || [];
+  const enriched = list.map(x => ({...x, _dur: _calcDur(x.ts_raw)}));
+
+  // PG sites that also have MF (major warning)
+  const mfSites = new Set((all.mf||[]).map(x => x.site));
+  const pgMfSites = new Set();
+  mfSites.forEach(s => { if (sprintPgSet.has(s)) pgMfSites.add(s); });
+
+  const tbl = document.getElementById('ctg-matrix');
+  if (ctgMatrixView === 'subcenter') {
+    _buildMatrixByField(enriched, 'subcenter', tbl, pgMfSites, all);
+  } else {
+    _buildMatrixByField(enriched, 'st', tbl, pgMfSites, all);
+  }
+}
+
+function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
+  const groups = {};
+  enriched.forEach(x => {
+    let key = field === 'subcenter' ? (x.subcenter||'Unknown') : ((x.st||'Unknown').trim());
+    if (field === 'subcenter') key = key.replace(/_/g,' ');
+    if (!groups[key]) groups[key] = { slots: {}, sites: [], pgMfCount: 0 };
+    HOUR_KEYS.forEach(k => { if (!groups[key].slots[k]) groups[key].slots[k] = 0; });
+    const bucket = _hourBucket(x._dur.hours);
+    groups[key].slots[bucket]++;
+    groups[key].sites.push(x.site);
+  });
+
+  // Count PG+MF per group (only relevant when viewing MF tab or subcenter view)
+  if (field === 'subcenter') {
+    const mfByGroup = {};
+    (all.mf||[]).forEach(x => {
+      let key = (x.subcenter||'Unknown').replace(/_/g,' ');
+      if (!mfByGroup[key]) mfByGroup[key] = [];
+      mfByGroup[key].push(x.site);
+    });
+    for (const [key, sites] of Object.entries(mfByGroup)) {
+      if (!groups[key]) {
+        groups[key] = { slots: {}, sites: [], pgMfCount: 0 };
+        HOUR_KEYS.forEach(k => { groups[key].slots[k] = 0; });
+      }
+      groups[key].pgMfCount = sites.filter(s => pgMfSites.has(s)).length;
+    }
+  }
+
+  // Sort by total descending
+  const sorted = Object.entries(groups).sort((a,b) => b[1].sites.length - a[1].sites.length);
+
+  const showPgMf = field === 'subcenter';
+  const hdrLabel = field === 'subcenter' ? 'Subcenter' : 'Site Type';
+  let html = `<thead><tr><th>${hdrLabel}</th>`;
+  HOUR_KEYS.forEach(k => { html += `<th>${k}</th>`; });
+  html += `<th>Total</th>`;
+  if (showPgMf) html += `<th title="PG Running + Mains Fail — Major Warning">PG+MF</th>`;
+  html += '</tr></thead><tbody>';
+
+  // Totals row data
+  const totals = {};
+  HOUR_KEYS.forEach(k => { totals[k] = 0; });
+  let grandTotal = 0, grandPgMf = 0;
+
+  sorted.forEach(([key, g]) => {
+    const total = g.sites.length;
+    grandTotal += total;
+    grandPgMf += g.pgMfCount || 0;
+    html += `<tr><td title="${key}">${key}</td>`;
+    HOUR_KEYS.forEach(k => {
+      const v = g.slots[k] || 0;
+      totals[k] += v;
+      const cls = v === 0 ? 'cnt-zero' : v >= 5 ? 'cnt-hot' : v >= 2 ? 'cnt-warm' : 'cnt-ok';
+      html += `<td class="${cls}">${v}</td>`;
+    });
+    html += `<td class="col-total">${total}</td>`;
+    if (showPgMf) {
+      const pgmf = g.pgMfCount || 0;
+      html += pgmf > 0
+        ? `<td class="pg-mf-warn" title="${pgmf} site(s) with PG Running + MF">⚠ ${pgmf}</td>`
+        : `<td class="pg-mf-ok">0</td>`;
+    }
+    html += '</tr>';
+  });
+
+  // Totals row
+  html += `<tr style="border-top:1.5px solid var(--border);font-weight:700"><td>TOTAL</td>`;
+  HOUR_KEYS.forEach(k => {
+    const v = totals[k];
+    html += `<td class="${v===0?'cnt-zero':'col-total'}">${v}</td>`;
+  });
+  html += `<td class="col-total" style="color:var(--accent)">${grandTotal}</td>`;
+  if (showPgMf) {
+    html += grandPgMf > 0
+      ? `<td class="pg-mf-warn">⚠ ${grandPgMf}</td>`
+      : `<td class="pg-mf-ok">0</td>`;
+  }
+  html += '</tr></tbody>';
+  tbl.innerHTML = html;
+}
+
+// Matrix tab click handlers
+document.querySelectorAll('.ctg-mtab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.ctg-mtab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    ctgMatrixView = tab.dataset.mv;
+    ctgBuildMatrix(null);
+  });
+});
 
 // CTG tab click handlers
 document.querySelectorAll('.ctg-tab').forEach(tab => {
