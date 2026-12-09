@@ -320,6 +320,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .ctg-matrix .col-total { color:var(--accent); font-weight:700; border-left:1px solid var(--border); }
 .ctg-matrix .pg-mf-warn { color:#ef4444; font-weight:800; background:rgba(255,74,74,0.12); border-left:1px solid var(--border); }
 .ctg-matrix .pg-mf-ok { color:var(--muted); border-left:1px solid var(--border); }
+.ctg-matrix tbody tr { cursor:pointer; }
+.ctg-matrix tbody tr.active-row td { background:rgba(74,158,255,0.12); }
+.ctg-matrix tbody tr.active-row td:first-child { border-left:2px solid var(--accent); }
 
 @media (max-width: 768px) {
   .main { flex-direction: column-reverse; }
@@ -420,6 +423,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
               <th>Site</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th>
             </tr></thead><tbody id="ctg-tbody"></tbody></table>
           </div>
+          <div id="ctg-matrix-label" style="font-size:9px;font-weight:700;padding:4px 0 2px;color:var(--red);text-transform:uppercase;letter-spacing:.3px"></div>
           <div class="ctg-matrix-tabs" id="ctg-mtabs">
             <div class="ctg-mtab active" data-mv="subcenter">By Subcenter</div>
             <div class="ctg-mtab" data-mv="sitetype">By Site Type</div>
@@ -427,6 +431,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           <div class="sprint-tbl-wrap" style="max-height:200px">
             <table class="ctg-matrix" id="ctg-matrix"></table>
           </div>
+          <div id="ctg-matrix-sites" style="display:none;padding:4px 6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;margin-bottom:6px;font-size:9px;font-family:monospace;max-height:60px;overflow-y:auto;line-height:1.5"></div>
         </div>
       </div>
 
@@ -1754,7 +1759,7 @@ function ctgBuildTable(all) {
 }
 
 // === CTG Duration Slot Matrix ===
-let ctgMatrixView = 'subcenter';
+let ctgMatrixView = 'subcenter', ctgMatrixData = [], ctgMatrixActiveGroup = '';
 const HOUR_KEYS = ['<1h','1-2h','2-3h','3-4h','4-5h','5-6h','6h+'];
 
 function _hourBucket(hours) {
@@ -1776,10 +1781,26 @@ function ctgBuildMatrix(all) {
   const list = all[ctgActiveTab] || [];
   const enriched = list.map(x => ({...x, _dur: _calcDur(x.ts_raw)}));
 
+  // Update alarm type label
+  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'] };
+  const [labelText, labelColor] = labelMap[ctgActiveTab] || ['Duration', 'var(--muted)'];
+  const lbl = document.getElementById('ctg-matrix-label');
+  lbl.textContent = labelText;
+  lbl.style.color = labelColor;
+
+  // Hide sites panel only when alarm tab changes (not on data refresh)
+  if (ctgBuildMatrix._lastTab !== ctgActiveTab) {
+    document.getElementById('ctg-matrix-sites').style.display = 'none';
+    ctgBuildMatrix._lastTab = ctgActiveTab;
+  }
+
   // PG sites that also have MF (major warning)
   const mfSites = new Set((all.mf||[]).map(x => x.site));
   const pgMfSites = new Set();
   mfSites.forEach(s => { if (sprintPgSet.has(s)) pgMfSites.add(s); });
+
+  // Store enriched data for row click handlers
+  ctgMatrixData = enriched;
 
   const tbl = document.getElementById('ctg-matrix');
   if (ctgMatrixView === 'subcenter') {
@@ -1791,6 +1812,7 @@ function ctgBuildMatrix(all) {
 
 function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
   const groups = {};
+  const slotSites = {};
   enriched.forEach(x => {
     let key = field === 'subcenter' ? (x.subcenter||'Unknown') : ((x.st||'Unknown').trim());
     if (field === 'subcenter') key = key.replace(/_/g,' ');
@@ -1799,6 +1821,9 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     const bucket = _hourBucket(x._dur.hours);
     groups[key].slots[bucket]++;
     groups[key].sites.push(x.site);
+    const skey = key + '|' + bucket;
+    if (!slotSites[skey]) slotSites[skey] = [];
+    slotSites[skey].push(x.site);
   });
 
   // Count PG+MF per group (only relevant when viewing MF tab or subcenter view)
@@ -1838,7 +1863,8 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     const total = g.sites.length;
     grandTotal += total;
     grandPgMf += g.pgMfCount || 0;
-    html += `<tr><td title="${key}">${key}</td>`;
+    html += `<tr data-group="${key}">`;
+    html += `<td title="${key}">${key}</td>`;
     HOUR_KEYS.forEach(k => {
       const v = g.slots[k] || 0;
       totals[k] += v;
@@ -1869,6 +1895,60 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
   }
   html += '</tr></tbody>';
   tbl.innerHTML = html;
+
+  // Click handlers for matrix rows
+  tbl.querySelectorAll('tbody tr[data-group]').forEach(row => {
+    row.addEventListener('click', () => {
+      const group = row.dataset.group;
+      // Toggle active row
+      const wasActive = row.classList.contains('active-row');
+      tbl.querySelectorAll('tr.active-row').forEach(r => r.classList.remove('active-row'));
+      const sitesPanel = document.getElementById('ctg-matrix-sites');
+
+      if (wasActive) {
+        sitesPanel.style.display = 'none';
+        ctgMatrixActiveGroup = '';
+        if (field === 'subcenter') {
+          ctgActiveSC = '';
+          ctgBuildTable(null);
+          ctgMapHighlight();
+          document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', !c.dataset.sc));
+        }
+        return;
+      }
+      row.classList.add('active-row');
+      ctgMatrixActiveGroup = group;
+
+      // Show sites for this group
+      const groupSites = groups[group]?.sites || [];
+      const uniqueSites = [...new Set(groupSites)];
+      sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${group}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
+      sitesPanel.style.display = '';
+
+      if (field === 'subcenter') {
+        const rawSC = group.replace(/ /g, '_');
+        ctgActiveSC = rawSC;
+        ctgBuildTable(null);
+        ctgMapHighlight();
+        document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === rawSC));
+      }
+    });
+  });
+
+  // Re-activate previously selected group after data refresh
+  if (ctgMatrixActiveGroup) {
+    const activeRow = tbl.querySelector(`tr[data-group="${ctgMatrixActiveGroup}"]`);
+    if (activeRow) {
+      activeRow.classList.add('active-row');
+      const grp = groups[ctgMatrixActiveGroup];
+      if (grp) {
+        const sitesPanel = document.getElementById('ctg-matrix-sites');
+        const uniqueSites = [...new Set(grp.sites)];
+        sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${ctgMatrixActiveGroup}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
+        sitesPanel.style.display = '';
+      }
+    }
+  }
 }
 
 // Matrix tab click handlers
@@ -1888,6 +1968,7 @@ document.querySelectorAll('.ctg-tab').forEach(tab => {
     tab.classList.add('active');
     ctgActiveTab = tab.dataset.ctab;
     ctgActiveSC = '';
+    ctgMatrixActiveGroup = '';
     ctgRender(sprintData);
     ctgMapHighlight();
   });
