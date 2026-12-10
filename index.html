@@ -405,7 +405,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           </div>
           <div class="sprint-tbl-wrap" id="sprint-tbl-wrap">
             <table class="sprint-tbl"><thead><tr>
-              <th>Site</th><th>Type</th><th>Time</th><th>Dur</th><th>SC</th><th>ST</th>
+              <th>Site</th><th>Type</th><th>Cls</th><th>Time</th><th>Dur</th><th>SC</th><th>ST</th>
             </tr></thead><tbody id="sprint-tbody"></tbody></table>
           </div>
         </div>
@@ -420,7 +420,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           <div id="ctg-hour-bar" class="ctg-hour-bar"></div>
           <div class="sprint-tbl-wrap" style="max-height:220px">
             <table class="sprint-tbl"><thead><tr>
-              <th>Site</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th>
+              <th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th>
             </tr></thead><tbody id="ctg-tbody"></tbody></table>
           </div>
           <div id="ctg-matrix-label" style="font-size:9px;font-weight:700;padding:4px 0 2px;color:var(--red);text-transform:uppercase;letter-spacing:.3px"></div>
@@ -432,6 +432,14 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <table class="ctg-matrix" id="ctg-matrix"></table>
           </div>
           <div id="ctg-matrix-sites" style="display:none;padding:4px 6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;margin-bottom:6px;font-size:9px;font-family:monospace;max-height:60px;overflow-y:auto;line-height:1.5"></div>
+          <div id="pg-section" style="display:none;margin-top:8px">
+            <div style="font-size:9px;font-weight:700;padding:4px 0 2px;color:#a78bfa;text-transform:uppercase;letter-spacing:.3px">▼ PG Running (Umbrella) — <span id="pg-count-label">0</span></div>
+            <div class="sprint-tbl-wrap" style="max-height:160px">
+              <table class="sprint-tbl"><thead><tr>
+                <th>Site</th><th>Cls</th><th>ST</th><th>PG Since</th><th>Dur</th><th>SC</th>
+              </tr></thead><tbody id="pg-tbody"></tbody></table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -743,7 +751,7 @@ function buildMap() {
     const cLat = coords.reduce((s,c) => s+c[0], 0) / coords.length;
     const cLon = coords.reduce((s,c) => s+c[1], 0) / coords.length;
     const lines = coords.map(c => L.polyline([[cLat, cLon], c], {
-      color: '#2dd879', weight: 2, opacity: 0.5,
+      color: '#2dd879', weight: 2.5, opacity: 0.7, dashArray: '6,3',
     }));
     const group = L.layerGroup(lines).addTo(map);
     feederLines[f.f] = { group, lines };
@@ -1045,7 +1053,7 @@ function renderAlarms() {
     }
   }
   for (const fl of Object.values(feederLines)) {
-    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.35, weight: 1.5 }));
+    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.7, weight: 2.5, dashArray: '6,3' }));
   }
 
   // Find affected feeders
@@ -1242,7 +1250,7 @@ function clearAlarms() {
     }
   }
   for (const fl of Object.values(feederLines)) {
-    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.35, weight: 1.5 }));
+    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.7, weight: 2.5, dashArray: '6,3' }));
   }
   map.setView(CENTER, ZOOM);
   setActiveCat('all');
@@ -1375,8 +1383,11 @@ function setupEvents() {
       const sid = tr.dataset.site;
       const m = siteMarkers[sid];
       if (m) {
-        map.setView(m.getLatLng(), 14);
+        map.setView(m.getLatLng(), 15);
+        m.setStyle({ fillColor: '#fff', color: '#ff4a4a', weight: 3, fillOpacity: 1, radius: 12 });
+        m.bringToFront();
         m.openPopup();
+        setTimeout(() => { if (sprintData) sprintRender(sprintData); }, 3000);
       }
     }
   });
@@ -1647,13 +1658,20 @@ function sprintBuildTable(d) {
   // Sort by duration descending (longest first)
   filtered.sort((a, b) => b._dur.hours - a._dur.hours);
   const tbody = document.getElementById('sprint-tbody');
-  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
+  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
   const cls = tab === 'down' ? 'col-down' : tab === 'mf' ? 'col-mf' : 'col-batt';
   const durColor = h => h >= 6 ? '#ef4444' : h >= 4 ? '#ff9f1a' : h >= 2 ? '#facc15' : 'var(--muted)';
+  const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':'var(--muted)';
   tbody.innerHTML = filtered.map(x =>
-    `<tr><td class="col-site">${x.site}</td><td class="${cls}">${x.type||''}</td><td class="col-time">${x.time||''}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td>${x.subcenter||''}</td><td>${x.st||''}</td></tr>`
+    `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td class="${cls}">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px">${x.cls||'-'}</td><td class="col-time">${x.time||''}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td>${x.subcenter||''}</td><td>${x.st||''}</td></tr>`
   ).join('');
 }
+
+// SPRINT table row click → zoom
+document.getElementById('sprint-tbody').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-site]');
+  if (tr) _zoomToSite(tr.dataset.site);
+});
 
 // Tab click handlers
 document.querySelectorAll('.sprint-tab').forEach(tab => {
@@ -1684,6 +1702,7 @@ function ctgRender(d) {
   ctgBuildChips(all);
   ctgBuildTable(all);
   ctgBuildMatrix(all);
+  ctgBuildPgTable(d);
 }
 
 function ctgBuildChips(all) {
@@ -1701,6 +1720,22 @@ function ctgBuildChips(all) {
     ctgBuildTable(null);
     ctgMapHighlight();
   }));
+}
+
+function ctgBuildPgTable(d) {
+  const sec = document.getElementById('pg-section');
+  const pg = (d.pg || []).filter(x => x.ci === 'CHATTOGRAM');
+  if (!pg.length) { sec.style.display = 'none'; return; }
+  sec.style.display = '';
+  document.getElementById('pg-count-label').textContent = pg.length;
+  const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
+  const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':'var(--muted)';
+  const enriched = pg.map(x => ({...x, _dur: _calcDur(x.ts_raw)}));
+  enriched.sort((a,b) => b._dur.hours - a._dur.hours);
+  const tbody = document.getElementById('pg-tbody');
+  tbody.innerHTML = enriched.map(x =>
+    `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px">${x.cls||'-'}</td><td style="font-size:9px">${stShort(x.st)}</td><td class="col-time">${x.pg_time||''}</td><td style="font-weight:600;color:${x._dur.hours>=4?'var(--red)':x._dur.hours>=2?'var(--orange)':'var(--muted)'}">${x._dur.text}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
+  ).join('');
 }
 
 function ctgMapHighlight() {
@@ -1784,12 +1819,13 @@ function ctgBuildTable(all) {
 
   // Table
   const tbody = document.getElementById('ctg-tbody');
-  if (!enriched.length) { tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
+  if (!enriched.length) { tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
   const durColor = h => h>=6?'#ef4444':h>=4?'#ff9f1a':h>=2?'#facc15':'var(--muted)';
   const pmCls = pm => pm==='Edotco'?'col-pm-eco':pm==='Umbrella'?'col-pm-umb':pm==='STL'?'col-pm-stl':'';
   const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
+  const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':'var(--muted)';
   tbody.innerHTML = enriched.map(x =>
-    `<tr><td class="col-site">${x.site}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
+    `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px">${x.cls||'-'}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
   ).join('');
 }
 
@@ -2007,6 +2043,31 @@ document.querySelectorAll('.ctg-tab').forEach(tab => {
     ctgRender(sprintData);
     ctgMapHighlight();
   });
+});
+
+// CTG + PG table row click → zoom to site on map
+function _zoomToSite(sid) {
+  const m = siteMarkers[sid];
+  if (m) {
+    map.setView(m.getLatLng(), 15);
+    m.setStyle({ fillColor: '#fff', color: '#ff4a4a', weight: 3, fillOpacity: 1, radius: 12 });
+    m.bringToFront();
+    m.openPopup();
+    setTimeout(() => { if (sprintData) sprintRender(sprintData); }, 3000);
+  } else {
+    const info = document.getElementById('ctg-matrix-sites');
+    info.style.display = '';
+    info.innerHTML = `<span style="color:var(--orange)">⚠ ${sid} not found on map (no coordinates in master file)</span>`;
+    setTimeout(() => { info.style.display = 'none'; }, 3000);
+  }
+}
+document.getElementById('ctg-tbody').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-site]');
+  if (tr) _zoomToSite(tr.dataset.site);
+});
+document.getElementById('pg-tbody').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-site]');
+  if (tr) _zoomToSite(tr.dataset.site);
 });
 
 function sprintClearOverlay() {
