@@ -385,16 +385,17 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         </div>
         <div id="sprint-tables" style="display:none">
           <div class="sprint-filters">
-            <select id="sf-subcenter"><option value="">All Subcenter</option></select>
-            <select id="sf-stype"><option value="">All Site Type</option></select>
+            <select id="sf-subcenter"><option value="">All SC</option></select>
+            <select id="sf-stype"><option value="">All ST</option></select>
+            <select id="sf-pm"><option value="">All PM</option><option value="Edotco">Edotco</option><option value="Umbrella">Umbrella</option><option value="STL">STL</option></select>
             <select id="sf-hour">
-              <option value="">All Hours</option>
-              <option value="0-1">&lt; 1h</option>
-              <option value="1-2">1–2h</option>
-              <option value="2-3">2–3h</option>
-              <option value="3-4">3–4h</option>
-              <option value="4-5">4–5h</option>
-              <option value="5-6">5–6h</option>
+              <option value="">All Hrs</option>
+              <option value="0-1">&lt;1h</option>
+              <option value="1-2">1-2h</option>
+              <option value="2-3">2-3h</option>
+              <option value="3-4">3-4h</option>
+              <option value="4-5">4-5h</option>
+              <option value="5-6">5-6h</option>
               <option value="6+">6h+</option>
             </select>
           </div>
@@ -423,7 +424,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
               <th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th>
             </tr></thead><tbody id="ctg-tbody"></tbody></table>
           </div>
-          <div id="ctg-matrix-label" style="font-size:9px;font-weight:700;padding:4px 0 2px;color:var(--red);text-transform:uppercase;letter-spacing:.3px"></div>
+          <div id="ctg-matrix-label" style="font-size:9px;font-weight:700;padding:4px 0 2px;color:var(--red);text-transform:uppercase;letter-spacing:.3px;cursor:pointer"></div>
+          <div id="ctg-matrix-detail">
           <div class="ctg-matrix-tabs" id="ctg-mtabs">
             <div class="ctg-mtab active" data-mv="subcenter">By Subcenter</div>
             <div class="ctg-mtab" data-mv="sitetype">By Site Type</div>
@@ -432,12 +434,15 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <table class="ctg-matrix" id="ctg-matrix"></table>
           </div>
           <div id="ctg-matrix-sites" style="display:none;padding:4px 6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;margin-bottom:6px;font-size:9px;font-family:monospace;max-height:60px;overflow-y:auto;line-height:1.5"></div>
+          </div>
           <div id="pg-section" style="display:none;margin-top:8px">
-            <div style="font-size:9px;font-weight:700;padding:4px 0 2px;color:#a78bfa;text-transform:uppercase;letter-spacing:.3px">▼ PG Running (Umbrella) — <span id="pg-count-label">0</span></div>
-            <div class="sprint-tbl-wrap" style="max-height:160px">
-              <table class="sprint-tbl"><thead><tr>
-                <th>Site</th><th>Cls</th><th>ST</th><th>PG Since</th><th>Dur</th><th>SC</th>
-              </tr></thead><tbody id="pg-tbody"></tbody></table>
+            <div style="font-size:9px;font-weight:700;padding:4px 0 2px;color:#a78bfa;text-transform:uppercase;letter-spacing:.3px;cursor:pointer" id="pg-toggle">▶ PG Running (Umbrella) — <span id="pg-count-label">0</span> <span style="color:var(--muted);font-weight:400">[click to expand]</span></div>
+            <div id="pg-detail" style="display:none">
+              <div class="sprint-tbl-wrap" style="max-height:200px">
+                <table class="sprint-tbl"><thead><tr>
+                  <th>Site</th><th>Cls</th><th>ST</th><th>Since</th><th>Dur</th><th>MF</th><th>Batt</th><th>SC</th>
+                </tr></thead><tbody id="pg-tbody"></tbody></table>
+              </div>
             </div>
           </div>
         </div>
@@ -751,7 +756,7 @@ function buildMap() {
     const cLat = coords.reduce((s,c) => s+c[0], 0) / coords.length;
     const cLon = coords.reduce((s,c) => s+c[1], 0) / coords.length;
     const lines = coords.map(c => L.polyline([[cLat, cLon], c], {
-      color: '#2dd879', weight: 2.5, opacity: 0.7, dashArray: '6,3',
+      color: '#00e5ff', weight: 3, opacity: 0.85, dashArray: '8,4',
     }));
     const group = L.layerGroup(lines).addTo(map);
     feederLines[f.f] = { group, lines };
@@ -1053,7 +1058,7 @@ function renderAlarms() {
     }
   }
   for (const fl of Object.values(feederLines)) {
-    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.7, weight: 2.5, dashArray: '6,3' }));
+    fl.lines.forEach(l => l.setStyle({ color: '#00e5ff', opacity: 0.85, weight: 3, dashArray: '8,4' }));
   }
 
   // Find affected feeders
@@ -1250,7 +1255,7 @@ function clearAlarms() {
     }
   }
   for (const fl of Object.values(feederLines)) {
-    fl.lines.forEach(l => l.setStyle({ color: '#2dd879', opacity: 0.7, weight: 2.5, dashArray: '6,3' }));
+    fl.lines.forEach(l => l.setStyle({ color: '#00e5ff', opacity: 0.85, weight: 3, dashArray: '8,4' }));
   }
   map.setView(CENTER, ZOOM);
   setActiveCat('all');
@@ -1643,19 +1648,30 @@ function _matchHourFilter(hours, filter) {
   return hours >= lo && hours < hi;
 }
 
+function _getFilters() {
+  return {
+    sc: document.getElementById('sf-subcenter').value,
+    st: document.getElementById('sf-stype').value,
+    pm: document.getElementById('sf-pm').value,
+    hr: document.getElementById('sf-hour').value,
+  };
+}
+
+function _applyFilter(list) {
+  const f = _getFilters();
+  const enriched = list.map(x => ({ ...x, _dur: _calcDur(x.ts_raw) }));
+  return enriched.filter(x =>
+    (!f.sc || x.subcenter === f.sc) && (!f.st || x.st === f.st) &&
+    (!f.pm || x.pm === f.pm) && _matchHourFilter(x._dur.hours, f.hr)
+  );
+}
+
 function sprintBuildTable(d) {
   if (!d) d = sprintData;
   if (!d) return;
   const tab = sprintActiveTab;
   const list = tab === 'down' ? (d.down||[]) : tab === 'mf' ? (d.mf||[]) : (d.batt||[]);
-  const sc = document.getElementById('sf-subcenter').value;
-  const st = document.getElementById('sf-stype').value;
-  const hr = document.getElementById('sf-hour').value;
-  const enriched = list.map(x => ({ ...x, _dur: _calcDur(x.ts_raw) }));
-  const filtered = enriched.filter(x =>
-    (!sc || x.subcenter === sc) && (!st || x.st === st) && _matchHourFilter(x._dur.hours, hr)
-  );
-  // Sort by duration descending (longest first)
+  const filtered = _applyFilter(list);
   filtered.sort((a, b) => b._dur.hours - a._dur.hours);
   const tbody = document.getElementById('sprint-tbody');
   if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
@@ -1682,10 +1698,23 @@ document.querySelectorAll('.sprint-tab').forEach(tab => {
     sprintBuildTable(sprintData);
   });
 });
-// Filter handlers
-document.getElementById('sf-subcenter').addEventListener('change', () => sprintBuildTable(sprintData));
-document.getElementById('sf-stype').addEventListener('change', () => sprintBuildTable(sprintData));
-document.getElementById('sf-hour').addEventListener('change', () => sprintBuildTable(sprintData));
+// Unified filter handlers — all filters affect all views
+function _rebuildAll() {
+  sprintBuildTable(sprintData);
+  ctgBuildTable(null);
+  ctgBuildMatrix(null);
+  if (sprintData) ctgBuildPgTable(sprintData);
+  ctgMapHighlight();
+}
+['sf-subcenter','sf-stype','sf-pm','sf-hour'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => {
+    if (id === 'sf-subcenter') {
+      ctgActiveSC = document.getElementById('sf-subcenter').value;
+      document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === ctgActiveSC || (!ctgActiveSC && !c.dataset.sc)));
+    }
+    _rebuildAll();
+  });
+});
 
 // === Chattogram Circle Section ===
 let ctgActiveTab = 'down', ctgActiveSC = '';
@@ -1717,8 +1746,8 @@ function ctgBuildChips(all) {
     ctgActiveSC = c.dataset.sc;
     chips.querySelectorAll('.ctg-chip').forEach(x => x.classList.remove('active'));
     c.classList.add('active');
-    ctgBuildTable(null);
-    ctgMapHighlight();
+    document.getElementById('sf-subcenter').value = ctgActiveSC;
+    _rebuildAll();
   }));
 }
 
@@ -1727,15 +1756,23 @@ function ctgBuildPgTable(d) {
   const pg = (d.pg || []).filter(x => x.ci === 'CHATTOGRAM');
   if (!pg.length) { sec.style.display = 'none'; return; }
   sec.style.display = '';
-  document.getElementById('pg-count-label').textContent = pg.length;
+  const f = _getFilters();
+  const filtered = pg.filter(x =>
+    (!f.sc || x.subcenter === f.sc) && (!f.st || x.st === f.st) && (!f.pm || x.pm === f.pm)
+  );
+  document.getElementById('pg-count-label').textContent = `${filtered.length}/${pg.length}`;
+  const mfSites = new Set((d.mf||[]).map(x=>x.site));
+  const battSites = new Set((d.batt||[]).map(x=>x.site));
   const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
   const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':'var(--muted)';
-  const enriched = pg.map(x => ({...x, _dur: _calcDur(x.ts_raw)}));
+  const enriched = filtered.map(x => ({...x, _dur: _calcDur(x.ts_raw)}));
   enriched.sort((a,b) => b._dur.hours - a._dur.hours);
   const tbody = document.getElementById('pg-tbody');
-  tbody.innerHTML = enriched.map(x =>
-    `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px">${x.cls||'-'}</td><td style="font-size:9px">${stShort(x.st)}</td><td class="col-time">${x.pg_time||''}</td><td style="font-weight:600;color:${x._dur.hours>=4?'var(--red)':x._dur.hours>=2?'var(--orange)':'var(--muted)'}">${x._dur.text}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
-  ).join('');
+  tbody.innerHTML = enriched.map(x => {
+    const hasMf = mfSites.has(x.site);
+    const hasBatt = battSites.has(x.site);
+    return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px">${x.cls||'-'}</td><td style="font-size:9px">${stShort(x.st)}</td><td class="col-time">${x.pg_time||''}</td><td style="font-weight:600;color:${x._dur.hours>=4?'var(--red)':x._dur.hours>=2?'var(--orange)':'var(--muted)'}">${x._dur.text}</td><td style="font-weight:700;color:${hasMf?'var(--orange)':'var(--muted)'}">${hasMf?'YES':'-'}</td><td style="font-weight:700;color:${hasBatt?'#facc15':'var(--muted)'}">${hasBatt?'YES':'-'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
+  }).join('');
 }
 
 function ctgMapHighlight() {
@@ -1799,7 +1836,7 @@ function ctgBuildTable(all) {
   }
   let list = all[ctgActiveTab] || [];
   if (ctgActiveSC) list = list.filter(x => x.subcenter === ctgActiveSC);
-  const enriched = list.map(x => ({...x, _dur: _calcDur(x.ts_raw)}));
+  const enriched = _applyFilter(list);
   enriched.sort((a,b) => b._dur.hours - a._dur.hours);
 
   // Hour summary bar
@@ -2043,6 +2080,18 @@ document.querySelectorAll('.ctg-tab').forEach(tab => {
     ctgRender(sprintData);
     ctgMapHighlight();
   });
+});
+
+// Collapsible toggles
+document.getElementById('pg-toggle').addEventListener('click', () => {
+  const d = document.getElementById('pg-detail');
+  const t = document.getElementById('pg-toggle');
+  if (d.style.display === 'none') { d.style.display = ''; t.textContent = t.textContent.replace('▶','▼').replace('[click to expand]','[click to collapse]'); }
+  else { d.style.display = 'none'; t.textContent = t.textContent.replace('▼','▶').replace('[click to collapse]','[click to expand]'); }
+});
+document.getElementById('ctg-matrix-label').addEventListener('click', () => {
+  const d = document.getElementById('ctg-matrix-detail');
+  d.style.display = d.style.display === 'none' ? '' : 'none';
 });
 
 // CTG + PG table row click → zoom to site on map
