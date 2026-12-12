@@ -1599,6 +1599,12 @@ let sprintMfMarkers = {}, sprintBattMarkers = {};
 
 function sprintRender(d) {
   if (!d || d.status !== 'connected') return;
+  // Enrich PM/ST from site_master when SPRINT data has blanks
+  const sm = DATA.siteMaster || {};
+  ['down','mf','batt'].forEach(k => (d[k]||[]).forEach(x => {
+    if (!x.pm && sm[x.site]) x.pm = sm[x.site].pm || '';
+    if (!x.st && sm[x.site]) x.st = sm[x.site].st || '';
+  }));
   document.getElementById('sprint-info').style.display = '';
   document.getElementById('sprint-tables').style.display = '';
   document.getElementById('si-down').textContent = d.down_count || 0;
@@ -1638,7 +1644,7 @@ function sprintRender(d) {
     }
   });
 
-  // Build site profiles from SPRINT data for use in alarm table
+  // Build site profiles from SPRINT data for use in alarm table (PM already enriched above)
   const allEntries = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])];
   allEntries.forEach(x => {
     if (x.site && !sprintSiteProfiles[x.site]) {
