@@ -300,6 +300,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .ctg-tab:first-child { border-radius:4px 0 0 4px; }
 .ctg-tab:last-child { border-radius:0 4px 4px 0; }
 .ctg-tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.ctg-tab[data-ctab="pg"].active { background:#a78bfa; border-color:#a78bfa; }
 .ctg-matrix-tabs { display:flex; gap:0; margin:6px 0 4px; }
 .ctg-mtab { flex:1; padding:3px 0; text-align:center; font-size:8.5px; font-weight:600;
   background:var(--bg); border:1px solid var(--border); cursor:pointer; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
@@ -417,14 +418,16 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <div class="ctg-tab active" data-ctab="down">Down <span id="ctg-tc-down"></span></div>
             <div class="ctg-tab" data-ctab="mf">MF <span id="ctg-tc-mf"></span></div>
             <div class="ctg-tab" data-ctab="batt">Batt <span id="ctg-tc-batt"></span></div>
+            <div class="ctg-tab" data-ctab="pg" style="background:#a78bfa22;border-color:#a78bfa44">PG <span id="ctg-tc-pg"></span></div>
           </div>
           <div id="ctg-chips" class="ctg-chips"></div>
           <div id="ctg-pm-chips" class="ctg-chips"></div>
           <div id="ctg-st-chips" class="ctg-chips"></div>
+          <div id="ctg-mf-status-chips" class="ctg-chips" style="display:none"></div>
           <div id="ctg-hour-bar" class="ctg-hour-bar"></div>
           <div id="ctg-hour-detail" style="display:none;padding:4px 6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;margin-bottom:6px;font-size:9px;max-height:120px;overflow-y:auto"></div>
           <div class="sprint-tbl-wrap" style="max-height:220px">
-            <table class="sprint-tbl"><thead><tr>
+            <table class="sprint-tbl"><thead id="ctg-thead"><tr>
               <th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th>
             </tr></thead><tbody id="ctg-tbody"></tbody></table>
           </div>
@@ -1601,7 +1604,7 @@ function sprintRender(d) {
   if (!d || d.status !== 'connected') return;
   // Enrich PM/ST from site_master when SPRINT data has blanks
   const sm = DATA.siteMaster || {};
-  ['down','mf','batt'].forEach(k => (d[k]||[]).forEach(x => {
+  ['down','mf','batt','pg'].forEach(k => (d[k]||[]).forEach(x => {
     if (!x.pm && sm[x.site]) x.pm = sm[x.site].pm || '';
     if (!x.st && sm[x.site]) x.st = sm[x.site].st || '';
   }));
@@ -1754,13 +1757,12 @@ function _rebuildAll() {
   sprintBuildTable(sprintData);
   ctgBuildTable(null);
   ctgBuildMatrix(null);
-  if (sprintData) ctgBuildPgTable(sprintData);
   ctgMapHighlight();
-  // Rebuild PM/ST chips to reflect current counts after filter
   if (sprintData && sprintData.status === 'connected') {
-    const all = { down: (sprintData.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (sprintData.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (sprintData.batt||[]).filter(x=>x.ci==='CHATTOGRAM') };
+    const all = { down: (sprintData.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (sprintData.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (sprintData.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (sprintData.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
     ctgBuildPmChips(all);
     ctgBuildStChips(all);
+    if (ctgActiveTab === 'pg') ctgBuildMfStatusChips(all);
   }
 }
 ['sf-subcenter','sf-stype','sf-pm','sf-hour'].forEach(id => {
@@ -1782,23 +1784,33 @@ function _rebuildAll() {
 });
 
 // === Chattogram Circle Section ===
-let ctgActiveTab = 'down', ctgActiveSC = '', ctgActivePM = '', ctgActiveST = '';
+let ctgActiveTab = 'down', ctgActiveSC = '', ctgActivePM = '', ctgActiveST = '', ctgPgMfFilter = '';
 
 function ctgRender(d) {
   if (!d || d.status !== 'connected') { document.getElementById('ctg-section').style.display = 'none'; return; }
   document.getElementById('ctg-section').style.display = '';
-  const all = { down: (d.down||[]), mf: (d.mf||[]), batt: (d.batt||[]) };
-  // Filter to CHATTOGRAM circle only
+  const all = { down: (d.down||[]), mf: (d.mf||[]), batt: (d.batt||[]), pg: (d.pg||[]) };
   for (const k of Object.keys(all)) all[k] = all[k].filter(x => x.ci === 'CHATTOGRAM');
   document.getElementById('ctg-tc-down').textContent = `(${all.down.length})`;
   document.getElementById('ctg-tc-mf').textContent = `(${all.mf.length})`;
   document.getElementById('ctg-tc-batt').textContent = `(${all.batt.length})`;
+  document.getElementById('ctg-tc-pg').textContent = `(${all.pg.length})`;
+  const isPg = ctgActiveTab === 'pg';
+  document.getElementById('ctg-mf-status-chips').style.display = isPg ? '' : 'none';
+  // Update table header based on tab
+  const thead = document.getElementById('ctg-thead');
+  if (isPg) {
+    thead.innerHTML = '<tr><th>Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>PG Since</th><th>MF</th><th>Batt</th><th>SC</th></tr>';
+  } else {
+    thead.innerHTML = '<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th></tr>';
+  }
   ctgBuildChips(all);
   ctgBuildPmChips(all);
   ctgBuildStChips(all);
+  if (isPg) ctgBuildMfStatusChips(all);
   ctgBuildTable(all);
   ctgBuildMatrix(all);
-  ctgBuildPgTable(d);
+  document.getElementById('pg-section').style.display = 'none';
 }
 
 function ctgBuildChips(all) {
@@ -1869,6 +1881,28 @@ function ctgBuildStChips(all) {
     el.querySelectorAll('.ctg-chip').forEach(x => x.classList.remove('active'));
     c.classList.add('active');
     _rebuildAll();
+  }));
+}
+
+function ctgBuildMfStatusChips(all) {
+  const pgList = all.pg || [];
+  const mfSites = new Set((all.mf||[]).map(x=>x.site));
+  const base = ctgActiveSC ? pgList.filter(x => x.subcenter === ctgActiveSC) : pgList;
+  const f = _getFilters();
+  const filtered = base.filter(x => (!f.pm || x.pm === f.pm) && (!f.st || x.st === f.st));
+  const hasMf = filtered.filter(x => mfSites.has(x.site)).length;
+  const noMf = filtered.length - hasMf;
+  const el = document.getElementById('ctg-mf-status-chips');
+  el.innerHTML = `<span style="font-size:8px;color:var(--muted);margin-right:2px">MF:</span>` +
+    `<div class="ctg-chip${!ctgPgMfFilter?' active':''}" data-mfs="">All ${filtered.length}</div>` +
+    `<div class="ctg-chip${ctgPgMfFilter==='yes'?' active':''}" data-mfs="yes" style="border-color:#ff9f1a55">⚠ Has MF<span class="chip-n">${hasMf}</span></div>` +
+    `<div class="ctg-chip${ctgPgMfFilter==='no'?' active':''}" data-mfs="no">No MF<span class="chip-n">${noMf}</span></div>`;
+  el.querySelectorAll('.ctg-chip').forEach(c => c.addEventListener('click', () => {
+    ctgPgMfFilter = c.dataset.mfs;
+    el.querySelectorAll('.ctg-chip').forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    ctgBuildTable(all);
+    ctgBuildMatrix(all);
   }));
 }
 
@@ -1946,8 +1980,8 @@ function _buildPgDurMatrix(pgEnriched) {
 function ctgMapHighlight(cellSiteFilter) {
   if (!sprintData) return;
   const d = sprintData;
-  const allCtg = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])].filter(x => x.ci === 'CHATTOGRAM');
-  const tabList = ctgActiveTab === 'down' ? (d.down||[]) : ctgActiveTab === 'mf' ? (d.mf||[]) : (d.batt||[]);
+  const allCtg = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[]), ...(d.pg||[])].filter(x => x.ci === 'CHATTOGRAM');
+  const tabList = ctgActiveTab === 'pg' ? (d.pg||[]) : ctgActiveTab === 'down' ? (d.down||[]) : ctgActiveTab === 'mf' ? (d.mf||[]) : (d.batt||[]);
   let filtered = tabList.filter(x => x.ci === 'CHATTOGRAM');
   if (ctgActiveSC) filtered = filtered.filter(x => x.subcenter === ctgActiveSC);
   if (cellSiteFilter) {
@@ -2004,8 +2038,9 @@ function ctgBuildTable(all, cellSiteFilter) {
   if (!all) {
     const d = sprintData;
     if (!d) return;
-    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM') };
+    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (d.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
   }
+  const isPg = ctgActiveTab === 'pg';
   let list = all[ctgActiveTab] || [];
   if (ctgActiveSC) list = list.filter(x => x.subcenter === ctgActiveSC);
   let enriched = _applyFilter(list);
@@ -2013,9 +2048,14 @@ function ctgBuildTable(all, cellSiteFilter) {
     const cfSet = new Set(cellSiteFilter);
     enriched = enriched.filter(x => cfSet.has(x.site));
   }
+  // PG MF status filter
+  if (isPg && ctgPgMfFilter) {
+    const mfSites = new Set((all.mf||[]).map(x=>x.site));
+    enriched = ctgPgMfFilter === 'yes' ? enriched.filter(x => mfSites.has(x.site)) : enriched.filter(x => !mfSites.has(x.site));
+  }
   enriched.sort((a,b) => b._dur.hours - a._dur.hours);
 
-  // Hour summary bar — clickable slots
+  // Hour summary bar
   const buckets = {'<1h':0,'1-2h':0,'2-3h':0,'3-4h':0,'4-5h':0,'5-6h':0,'6h+':0};
   const bucketSites = {'<1h':[],'1-2h':[],'2-3h':[],'3-4h':[],'4-5h':[],'5-6h':[],'6h+':[]};
   enriched.forEach(x => {
@@ -2024,7 +2064,6 @@ function ctgBuildTable(all, cellSiteFilter) {
     buckets[bk]++;
     bucketSites[bk].push(x);
   });
-  const total = enriched.length || 1;
   const colors = {'<1h':'#6b7590','1-2h':'#60a5fa','2-3h':'#2dd879','3-4h':'#facc15','4-5h':'#ff9f1a','5-6h':'#ef4444','6h+':'#dc2626'};
   const bar = document.getElementById('ctg-hour-bar');
   bar.innerHTML = Object.entries(buckets).filter(([,v])=>v>0).map(([k,v]) =>
@@ -2039,7 +2078,7 @@ function ctgBuildTable(all, cellSiteFilter) {
       if (!sites.length) { detailPanel.style.display = 'none'; return; }
       const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
       const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
-      detailPanel.innerHTML = `<div style="font-weight:700;color:var(--accent);margin-bottom:4px">${slot} — ${sites.length} sites</div>` +
+      detailPanel.innerHTML = `<div style="font-weight:700;color:${isPg?'#a78bfa':'var(--accent)'};margin-bottom:4px">${slot} — ${sites.length} sites</div>` +
         `<table style="width:100%;font-size:9px;border-collapse:collapse"><thead><tr style="color:var(--muted)"><th style="text-align:left">Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>SC</th></tr></thead><tbody>` +
         sites.map(x => `<tr data-site="${x.site}" style="cursor:pointer;border-bottom:1px solid var(--border)"><td class="col-site">${x.site}</td><td>${clsShort(x.cls)}</td><td>${x.pm||''}</td><td>${stShort(x.st)}</td><td style="font-weight:600">${x._dur.text}</td><td>${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`).join('') +
         `</tbody></table>`;
@@ -2050,15 +2089,27 @@ function ctgBuildTable(all, cellSiteFilter) {
 
   // Table
   const tbody = document.getElementById('ctg-tbody');
-  if (!enriched.length) { tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
+  const colSpan = isPg ? 9 : 8;
+  if (!enriched.length) { tbody.innerHTML = `<tr><td colspan="${colSpan}" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>`; return; }
   const durColor = h => h>=6?'#ef4444':h>=4?'#ff9f1a':h>=2?'#facc15':'var(--muted)';
   const pmCls = pm => pm==='Edotco'?'col-pm-eco':pm==='Umbrella'?'col-pm-umb':pm==='STL'?'col-pm-stl':'';
   const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
   const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':c==='Hill Tracts'?'#22d3ee':'var(--muted)';
   const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
-  tbody.innerHTML = enriched.map(x =>
-    `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
-  ).join('');
+
+  if (isPg) {
+    const mfSites = new Set((all.mf||[]).map(x=>x.site));
+    const battSites = new Set((all.batt||[]).map(x=>x.site));
+    tbody.innerHTML = enriched.map(x => {
+      const hasMf = mfSites.has(x.site);
+      const hasBatt = battSites.has(x.site);
+      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.pg_time||x.time||''}</td><td style="font-weight:700;color:${hasMf?'var(--orange)':'var(--muted)'}">${hasMf?'⚠ YES':'-'}</td><td style="font-weight:700;color:${hasBatt?'#facc15':'var(--muted)'}">${hasBatt?'YES':'-'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
+    }).join('');
+  } else {
+    tbody.innerHTML = enriched.map(x =>
+      `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
+    ).join('');
+  }
 }
 
 // === CTG Duration Slot Matrix ===
@@ -2079,14 +2130,18 @@ function ctgBuildMatrix(all) {
   if (!all) {
     const d = sprintData;
     if (!d) return;
-    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM') };
+    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (d.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
   }
   let list = all[ctgActiveTab] || [];
   if (ctgActiveSC) list = list.filter(x => x.subcenter === ctgActiveSC);
-  const enriched = _applyFilter(list);
+  let enriched = _applyFilter(list);
+  if (ctgActiveTab === 'pg' && ctgPgMfFilter) {
+    const mfSet = new Set((all.mf||[]).map(x=>x.site));
+    enriched = ctgPgMfFilter === 'yes' ? enriched.filter(x => mfSet.has(x.site)) : enriched.filter(x => !mfSet.has(x.site));
+  }
 
   // Update alarm type label
-  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'] };
+  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'], pg: ['▼ PG Running Duration', '#a78bfa'] };
   const [labelText, labelColor] = labelMap[ctgActiveTab] || ['Duration', 'var(--muted)'];
   const lbl = document.getElementById('ctg-matrix-label');
   lbl.textContent = labelText;
@@ -2340,6 +2395,7 @@ document.querySelectorAll('.ctg-tab').forEach(tab => {
     tab.classList.add('active');
     ctgActiveTab = tab.dataset.ctab;
     ctgActiveSC = '';
+    ctgPgMfFilter = '';
     ctgMatrixActiveGroup = '';
     ctgRender(sprintData);
     ctgMapHighlight();
