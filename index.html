@@ -729,6 +729,10 @@ async function init() {
 
   const r = await fetch('map_data.json');
   DATA = await r.json();
+  try {
+    const mr = await fetch('site_master_ctg.json');
+    DATA.siteMaster = await mr.json();
+  } catch(e) { DATA.siteMaster = {}; }
   buildMap();
   document.getElementById('loader').style.display = 'none';
   setupEvents();
@@ -854,6 +858,8 @@ function buildOfficeMarkers() {
 function getSitePM(sid) {
   const info = DATA.feederSites[sid];
   if (info && info.pm) return info.pm.toUpperCase();
+  const m = DATA.siteMaster && DATA.siteMaster[sid];
+  if (m && m.pm) return m.pm.toUpperCase();
   const s = DATA.allSites.find(a => a[0] === sid);
   return s && s[4] ? s[4].toUpperCase() : '';
 }
@@ -861,6 +867,8 @@ function getSitePM(sid) {
 function getSiteRAN(sid) {
   const info = DATA.feederSites[sid];
   if (info && info.rt) return info.rt;
+  const m = DATA.siteMaster && DATA.siteMaster[sid];
+  if (m && m.st) return m.st;
   const s = DATA.allSites.find(a => a[0] === sid);
   return s && s[6] ? s[6] : '';
 }
@@ -868,6 +876,8 @@ function getSiteRAN(sid) {
 function getSiteTCO(sid) {
   const info = DATA.feederSites[sid];
   if (info && info.tco) return info.tco;
+  const m = DATA.siteMaster && DATA.siteMaster[sid];
+  if (m && m.tco) return m.tco;
   const s = DATA.allSites.find(a => a[0] === sid);
   return s && s[5] ? s[5] : '';
 }
@@ -919,6 +929,7 @@ function buildPopup(sid, la, lo) {
   if (ranType) h += `<div class="pop-row"><span class="pop-label">RAN Type</span><span class="pop-val" style="font-weight:700;color:#60a5fa">${ranType}</span></div>`;
   if (tco) h += `<div class="pop-row"><span class="pop-label">TowerCo Code</span><span class="pop-val" style="font-family:monospace">${tco}</span></div>`;
   h += `<div class="pop-row"><span class="pop-label">Lat, Lon</span><span class="pop-val">${la}, ${lo}</span></div>`;
+  const master = DATA.siteMaster && DATA.siteMaster[sid];
   if (info) {
     if (fg) h += `<div class="pop-row"><span class="pop-label">Feeder</span><span class="pop-val">${fg.f.split('-').pop()} (${fg.n} sites, conf ${fg.c})</span></div>`;
     h += `<div class="pop-row"><span class="pop-label">Authority</span><span class="pop-val">${info.a}</span></div>`;
@@ -935,6 +946,12 @@ function buildPopup(sid, la, lo) {
     if (info.dg) h += `<div class="pop-row"><span class="pop-label">DG</span><span class="pop-val">${info.dg}</span></div>`;
     if (info.vn) h += `<div class="pop-row"><span class="pop-label">Vendor</span><span class="pop-val">${info.vn}</span></div>`;
     if (info.pt && info.pt !== 'nan') h += `<div class="pop-row"><span class="pop-label">Platinum</span><span class="pop-val">${info.pt}</span></div>`;
+  } else if (master) {
+    if (fg) h += `<div class="pop-row"><span class="pop-label">Feeder</span><span class="pop-val">${fg.f.split('-').pop()} (${fg.n} sites, conf ${fg.c})</span></div>`;
+    if (master.dist) h += `<div class="pop-row"><span class="pop-label">District</span><span class="pop-val">${master.dist}</span></div>`;
+    if (master.th) h += `<div class="pop-row"><span class="pop-label">Thana</span><span class="pop-val">${master.th}</span></div>`;
+    if (master.sc) h += `<div class="pop-row"><span class="pop-label">Sub Center</span><span class="pop-val">${master.sc.replace(/_/g,' ')}</span></div>`;
+    if (master.cls) h += `<div class="pop-row"><span class="pop-label">Site Class</span><span class="pop-val">${master.cls}</span></div>`;
   }
   h += '</div>';
   return h;
@@ -995,12 +1012,28 @@ function applyAlarms() {
 }
 
 function renderFilters() {
-  const types = {};
-  const subs = {};
-  parsedAlarms.forEach(a => {
-    types[a.type] = (types[a.type] || 0) + 1;
-    if (a.sub) subs[a.sub] = (subs[a.sub] || 0) + 1;
+  // Cross-filtered counts: each chip group counts alarms filtered by all OTHER active filters
+  const filterExcept = (skipKey) => parsedAlarms.filter(a => {
+    if (skipKey !== 'type' && activeTypes.size > 0 && !activeTypes.has(a.type)) return false;
+    if (skipKey !== 'sub' && activeSubs.size > 0 && !activeSubs.has(a.sub)) return false;
+    if (skipKey !== 'pm' && activePM !== 'ALL') {
+      const pm = getSitePM(a.site) || 'OTHER';
+      if (pm !== activePM) return false;
+    }
+    if (skipKey !== 'dur' && activeDurSlot) {
+      const slot = getHourSlot(a.durHours || 0);
+      if (slot.key !== activeDurSlot) return false;
+    }
+    return true;
   });
+
+  const typeBase = filterExcept('type');
+  const types = {};
+  typeBase.forEach(a => { types[a.type] = (types[a.type] || 0) + 1; });
+
+  const subBase = filterExcept('sub');
+  const subs = {};
+  subBase.forEach(a => { if (a.sub) subs[a.sub] = (subs[a.sub] || 0) + 1; });
 
   // Type chips
   let typeHtml = '';
@@ -1020,9 +1053,10 @@ function renderFilters() {
   }
   document.getElementById('sub-chips').innerHTML = subHtml;
 
-  // PM chips (from alarm sites)
-  const pmCounts = { ALL: parsedAlarms.length };
-  parsedAlarms.forEach(a => {
+  // PM chips (cross-filtered: count alarms filtered by everything except PM)
+  const pmBase = filterExcept('pm');
+  const pmCounts = { ALL: pmBase.length };
+  pmBase.forEach(a => {
     const pm = getSitePM(a.site) || 'OTHER';
     pmCounts[pm] = (pmCounts[pm] || 0) + 1;
   });
@@ -1763,11 +1797,17 @@ function ctgRender(d) {
 
 function ctgBuildChips(all) {
   const list = all[ctgActiveTab] || [];
+  // Cross-filter: SC chips count alarms filtered by PM/ST/hour but not SC
+  const f = _getFilters();
+  const scBase = list.filter(x =>
+    (!f.pm || x.pm === f.pm) && (!f.st || x.st === f.st)
+  );
   const scCounts = {};
-  list.forEach(x => { const s = x.subcenter||'Unknown'; scCounts[s] = (scCounts[s]||0)+1; });
+  scBase.forEach(x => { const s = x.subcenter||'Unknown'; scCounts[s] = (scCounts[s]||0)+1; });
   const sorted = Object.entries(scCounts).sort((a,b) => b[1]-a[1]);
+  const totalFiltered = Object.values(scCounts).reduce((a,b)=>a+b,0);
   const chips = document.getElementById('ctg-chips');
-  chips.innerHTML = `<div class="ctg-chip${ctgActiveSC?'':' active'}" data-sc="">All<span class="chip-n">${list.length}</span></div>` +
+  chips.innerHTML = `<div class="ctg-chip${ctgActiveSC?'':' active'}" data-sc="">All<span class="chip-n">${totalFiltered}</span></div>` +
     sorted.map(([sc,n]) => `<div class="ctg-chip${ctgActiveSC===sc?' active':''}" data-sc="${sc}">${sc.replace(/_/g,' ')}<span class="chip-n">${n}</span></div>`).join('');
   chips.querySelectorAll('.ctg-chip').forEach(c => c.addEventListener('click', () => {
     ctgActiveSC = c.dataset.sc;
@@ -1780,8 +1820,12 @@ function ctgBuildChips(all) {
 
 function ctgBuildPmChips(all) {
   const list = all[ctgActiveTab] || [];
+  // Cross-filter: PM chips count alarms filtered by SC/ST/hour but not PM
+  const pmBase = ctgActiveSC ? list.filter(x => x.subcenter === ctgActiveSC) : list;
+  const f = _getFilters();
+  const pmFiltered = pmBase.filter(x => (!f.st || x.st === f.st));
   const pmCounts = {};
-  list.forEach(x => { const p = x.pm || ''; if (p) pmCounts[p] = (pmCounts[p]||0)+1; });
+  pmFiltered.forEach(x => { const p = x.pm || ''; if (p) pmCounts[p] = (pmCounts[p]||0)+1; });
   const sorted = Object.entries(pmCounts).sort((a,b) => b[1]-a[1]);
   const el = document.getElementById('ctg-pm-chips');
   if (!sorted.length) { el.innerHTML = ''; return; }
@@ -1800,8 +1844,12 @@ function ctgBuildPmChips(all) {
 
 function ctgBuildStChips(all) {
   const list = all[ctgActiveTab] || [];
+  // Cross-filter: ST chips count alarms filtered by SC/PM but not ST
+  const stBase = ctgActiveSC ? list.filter(x => x.subcenter === ctgActiveSC) : list;
+  const f = _getFilters();
+  const stFiltered = stBase.filter(x => (!f.pm || x.pm === f.pm));
   const stCounts = {};
-  list.forEach(x => { const s = x.st || ''; if (s) stCounts[s] = (stCounts[s]||0)+1; });
+  stFiltered.forEach(x => { const s = x.st || ''; if (s) stCounts[s] = (stCounts[s]||0)+1; });
   const sorted = Object.entries(stCounts).sort((a,b) => b[1]-a[1]);
   const el = document.getElementById('ctg-st-chips');
   if (!sorted.length) { el.innerHTML = ''; return; }
