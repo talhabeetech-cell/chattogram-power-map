@@ -349,7 +349,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
     <span class="sr">Alarms: <span class="stat-val" id="st-affected">0</span></span>
     <span>Authorities: <span class="stat-val" id="st-auth">0</span></span>
   </div>
-  <button class="sprint-btn" id="sprint-btn" title="SPRINT Live Sync — connects to local bridge server">
+  <button class="sprint-btn" id="sprint-btn" title="Click = refresh, Double-click = disconnect">
     <span class="sprint-dot" id="sprint-dot"></span>
     <span id="sprint-btn-text">SPRINT Sync</span>
   </button>
@@ -744,6 +744,8 @@ async function init() {
     document.getElementById('alarm-input').value = saved.text;
     applyAlarms();
   }
+  // Auto-start SPRINT sync on page load
+  setTimeout(() => sprintConnect(), 500);
 }
 
 function buildMap() {
@@ -1455,15 +1457,17 @@ let sprintDownMarkers = {}, sprintPgSet = new Set(), sprintSiteProfiles = {};
 let sprintPollTimer = null, sprintWsFailCount = 0, sprintUsePolling = false;
 
 function sprintConnect() {
-  if (SPRINT_IS_REMOTE || sprintUsePolling) { sprintStartPolling(); return; }
+  if (SPRINT_IS_REMOTE) { sprintStartPolling(); return; }
+  // On localhost: always try WS first, fall back to polling, but keep retrying WS
   if (sprintWs && sprintWs.readyState <= 1) return;
   sprintSetStatus('connecting');
   try {
     sprintWs = new WebSocket(SPRINT_WS_URL);
-  } catch(e) { sprintWsFailCount++; if(sprintWsFailCount>=2){sprintStartPolling();return;} sprintSetStatus('error', 'Bridge not running'); return; }
+  } catch(e) { sprintWsFailCount++; sprintStartPolling(); return; }
 
   sprintWs.onopen = () => {
     sprintConnected = true; sprintWsFailCount = 0;
+    sprintStopPolling();
     sprintSetStatus('connected');
     if (sprintStaleTimer) { clearTimeout(sprintStaleTimer); sprintStaleTimer = null; }
     if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
@@ -1479,7 +1483,6 @@ function sprintConnect() {
 
   sprintWs.onclose = () => {
     sprintConnected = false; sprintWsFailCount++;
-    if (sprintWsFailCount >= 2) { sprintStartPolling(); return; }
     sprintSetStatus('disconnected');
     startSprintReconnect();
     startSprintStaleTimer();
@@ -1487,18 +1490,16 @@ function sprintConnect() {
 
   sprintWs.onerror = () => {
     sprintConnected = false;
-    sprintSetStatus('error', 'Cannot reach bridge');
   };
 }
 
 function sprintStartPolling() {
-  if (sprintPollTimer) return;
+  if (sprintPollTimer) { sprintPoll(); return; }
   sprintUsePolling = true;
-  if (sprintReconnectTimer) { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
   if (sprintWs) { sprintWs.onclose = null; sprintWs.close(); sprintWs = null; }
-  sprintSetStatus('connecting');
+  if (!sprintData) sprintSetStatus('connecting');
   sprintPoll();
-  sprintPollTimer = setInterval(sprintPoll, 30000);
+  sprintPollTimer = setInterval(sprintPoll, 15000);
 }
 
 function sprintStopPolling() {
@@ -1518,7 +1519,10 @@ function sprintPoll() {
       sprintSetStatus('connected', 'HTTP sync' + (age > 30 ? ' (~' + Math.round(age) + 's ago)' : ''));
       sprintRender(d);
     })
-    .catch(() => { sprintSetStatus('error', 'No live data yet'); });
+    .catch(() => {
+      if (!sprintData) sprintSetStatus('error', 'No live data yet');
+      else sprintSetStatus('connected', 'Refresh failed — retrying...');
+    });
 }
 
 function sprintDisconnect() {
@@ -1539,9 +1543,11 @@ function sprintDisconnect() {
 function startSprintReconnect() {
   if (sprintReconnectTimer) return;
   sprintReconnectTimer = setInterval(() => {
-    if (!sprintConnected) sprintConnect();
-    else { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
-  }, 5000);
+    if (!sprintConnected) {
+      sprintWsFailCount = 0;
+      sprintConnect();
+    } else { clearInterval(sprintReconnectTimer); sprintReconnectTimer = null; }
+  }, 10000);
 }
 
 function startSprintStaleTimer() {
@@ -2461,10 +2467,23 @@ function sprintClearOverlay() {
 
 // Toggle button
 document.getElementById('sprint-btn').addEventListener('click', () => {
-  if (sprintConnected || sprintReconnectTimer) {
-    sprintDisconnect();
+  if (sprintConnected) {
+    // Force immediate refresh
+    if (sprintUsePolling) {
+      sprintPoll();
+    } else if (sprintWs && sprintWs.readyState === 1) {
+      sprintWs.send('ping');
+    }
+    sprintSetStatus('connected', 'Manual refresh...');
   } else {
+    // (Re)connect
     sprintConnect();
+  }
+});
+// Double-click to disconnect
+document.getElementById('sprint-btn').addEventListener('dblclick', () => {
+  if (sprintConnected || sprintReconnectTimer || sprintPollTimer) {
+    sprintDisconnect();
   }
 });
 
