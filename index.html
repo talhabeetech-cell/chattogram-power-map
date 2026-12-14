@@ -1806,9 +1806,9 @@ function ctgRender(d) {
   // Update table header based on tab
   const thead = document.getElementById('ctg-thead');
   if (isPg) {
-    thead.innerHTML = '<tr><th>Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>PG Since</th><th>MF</th><th>Batt</th><th>SC</th></tr>';
+    thead.innerHTML = '<tr><th>Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>PG Since</th><th>Volt</th><th>MF</th><th>Batt</th><th>SC</th></tr>';
   } else {
-    thead.innerHTML = '<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Time</th><th>SC</th></tr>';
+    thead.innerHTML = '<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Volt</th><th>Time</th><th>SC</th></tr>';
   }
   ctgBuildChips(all);
   ctgBuildPmChips(all);
@@ -2095,7 +2095,7 @@ function ctgBuildTable(all, cellSiteFilter) {
 
   // Table
   const tbody = document.getElementById('ctg-tbody');
-  const colSpan = isPg ? 9 : 8;
+  const colSpan = isPg ? 10 : 9;
   if (!enriched.length) { tbody.innerHTML = `<tr><td colspan="${colSpan}" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>`; return; }
   const durColor = h => h>=6?'#ef4444':h>=4?'#ff9f1a':h>=2?'#facc15':'var(--muted)';
   const pmCls = pm => pm==='Edotco'?'col-pm-eco':pm==='Umbrella'?'col-pm-umb':pm==='STL'?'col-pm-stl':'';
@@ -2103,17 +2103,25 @@ function ctgBuildTable(all, cellSiteFilter) {
   const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':c==='Hill Tracts'?'#22d3ee':'var(--muted)';
   const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
 
+  const voltMap = (sprintData && sprintData.voltage) || {};
+  const voltCell = site => {
+    const v = voltMap[site];
+    if (!v) return '<td style="color:var(--muted);font-size:9px">-</td>';
+    const c = v < 44 ? '#ef4444' : v < 48 ? '#ff9f1a' : v > 56 ? '#ff9f1a' : '#2dd879';
+    return `<td style="color:${c};font-weight:600;font-size:9px">${v}V</td>`;
+  };
+
   if (isPg) {
     const mfSites = new Set((all.mf||[]).map(x=>x.site));
     const battSites = new Set((all.batt||[]).map(x=>x.site));
     tbody.innerHTML = enriched.map(x => {
       const hasMf = mfSites.has(x.site);
       const hasBatt = battSites.has(x.site);
-      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.pg_time||x.time||''}</td><td style="font-weight:700;color:${hasMf?'var(--orange)':'var(--muted)'}">${hasMf?'⚠ YES':'-'}</td><td style="font-weight:700;color:${hasBatt?'#facc15':'var(--muted)'}">${hasBatt?'YES':'-'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
+      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.pg_time||x.time||''}</td>${voltCell(x.site)}<td style="font-weight:700;color:${hasMf?'var(--orange)':'var(--muted)'}">${hasMf?'⚠ YES':'-'}</td><td style="font-weight:700;color:${hasBatt?'#facc15':'var(--muted)'}">${hasBatt?'YES':'-'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
     }).join('');
   } else {
     tbody.innerHTML = enriched.map(x =>
-      `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
+      `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td>${voltCell(x.site)}<td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
     ).join('');
   }
 }
