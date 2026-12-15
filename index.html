@@ -1014,6 +1014,50 @@ function applyAlarms() {
   renderAlarms();
   saveAlarmData(text);
   startAutoClearTimer();
+  // Also render in CTG organized view
+  pasteToCtg(parsedAlarms);
+}
+
+function pasteToCtg(alarms) {
+  const sm = DATA.siteMaster || {};
+  const now = new Date();
+  const toEntry = (a) => {
+    const m = sm[a.site] || {};
+    const durH = a.durHours || 0;
+    const tsDate = new Date(now.getTime() - durH * 3600000);
+    return {
+      site: a.site,
+      type: a.type || 'MF',
+      subcenter: a.sub || m.sc || '',
+      cls: m.cls || '',
+      pm: m.pm || '',
+      st: m.st || '',
+      ci: 'CHATTOGRAM',
+      ts_raw: tsDate.toISOString(),
+      time: a.time || '',
+      pg_time: '',
+    };
+  };
+  const down = alarms.filter(a => a.type === 'DOWN').map(toEntry);
+  const mf = alarms.filter(a => a.type === 'MF').map(toEntry);
+  const batt = alarms.filter(a => a.type === 'BATT').map(toEntry);
+  const pasteData = {
+    status: 'connected',
+    down, mf, batt, pg: [],
+    down_count: down.length, mf_count: mf.length, batt_count: batt.length, pg_count: 0,
+    ts: now.toISOString(),
+    voltage: (sprintData && sprintData.voltage) || {},
+    _fromPaste: true,
+  };
+  // Only override sprintData if no live connection
+  if (!sprintData || sprintData.status !== 'connected' || sprintData._fromPaste) {
+    sprintData = pasteData;
+    sprintSetStatus('connected', 'Paste input — ' + alarms.length + ' alarms');
+    sprintRender(pasteData);
+  } else {
+    // Live data exists — still show paste in CTG by merging
+    ctgRender(pasteData);
+  }
 }
 
 function renderFilters() {
@@ -1295,6 +1339,14 @@ function clearAlarms() {
   ['filter-section', 'duration-section', 'summary-section', 'affected-section', 'table-section', 'dur-slot-section'].forEach(id => {
     document.getElementById(id).style.display = 'none';
   });
+  // Clear CTG paste view
+  if (sprintData && sprintData._fromPaste) {
+    sprintData = null;
+    sprintSetStatus('off');
+    document.getElementById('sprint-info').style.display = 'none';
+    document.getElementById('sprint-tables').style.display = 'none';
+    document.getElementById('ctg-section').style.display = 'none';
+  }
   const fSet = new Set(Object.keys(DATA.feederSites));
   for (const [sid, m] of Object.entries(siteMarkers)) {
     if (fSet.has(sid)) {
@@ -1476,6 +1528,7 @@ function sprintConnect() {
   sprintWs.onmessage = (ev) => {
     try {
       const d = JSON.parse(ev.data);
+      if (sprintData && sprintData._fromPaste) return;
       sprintData = d;
       sprintRender(d);
     } catch(e) {}
@@ -1512,6 +1565,7 @@ function sprintPoll() {
     .then(r => r.ok ? r.json() : null)
     .then(d => {
       if (!d || !d.ts) return;
+      if (sprintData && sprintData._fromPaste) return;
       const age = (Date.now() - new Date(d.ts).getTime()) / 1000;
       if (age > 300) { sprintSetStatus('stale'); return; }
       sprintConnected = true;
