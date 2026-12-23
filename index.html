@@ -787,7 +787,10 @@ function setupLabelToggle() {
   const update = () => {
     scheduled = false;
     const show = map.getZoom() >= LABEL_MIN_ZOOM;
-    const bounds = show ? map.getBounds() : null;
+    // Pad the bounds: markers right at the viewport edge are still drawn
+    // (Leaflet renders a bit beyond the visible area), so an unpadded
+    // check made their labels flicker on/off while panning.
+    const bounds = show ? map.getBounds().pad(0.5) : null;
     for (const sid in siteMarkers) {
       const m = siteMarkers[sid];
       const inView = show && !skipLabel.has(sid) && bounds.contains(m.getLatLng());
