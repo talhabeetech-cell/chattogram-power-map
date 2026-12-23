@@ -334,8 +334,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 }
 
 .leaflet-tooltip.site-label {
-  background: transparent; border: none; box-shadow: none; padding: 0 2px;
-  font-size: 9px; font-weight: 600; color: #cbd5e1; text-shadow: 0 0 3px #0a0e17, 0 0 3px #0a0e17;
+  background: rgba(10,14,23,0.82); border: 1px solid rgba(255,255,255,0.25); border-radius: 3px;
+  padding: 1px 4px; box-shadow: none;
+  font-size: 10px; font-weight: 700; color: #ffffff;
   pointer-events: none;
 }
 .leaflet-tooltip.site-label::before { display: none; }
@@ -766,7 +767,22 @@ async function init() {
 }
 
 function setupLabelToggle() {
-  const LABEL_MIN_ZOOM = 15;
+  const LABEL_MIN_ZOOM = 13;
+
+  // Many sites have an "L"-suffixed twin at the exact same coordinate
+  // (e.g. CMBOR1 / CMBOR1L). Giving both a permanent label makes the
+  // text overlap and read as garbage, so skip the "L" twin's label.
+  const byCode = {};
+  DATA.allSites.forEach(s => { byCode[s[0]] = s; });
+  const skipLabel = new Set();
+  DATA.allSites.forEach(([code, lat, lon]) => {
+    if (!code.endsWith('L')) return;
+    const base = byCode[code.slice(0, -1)];
+    if (base && Math.abs(base[1] - lat) < 0.0001 && Math.abs(base[2] - lon) < 0.0001) {
+      skipLabel.add(code);
+    }
+  });
+
   let scheduled = false;
   const update = () => {
     scheduled = false;
@@ -774,7 +790,7 @@ function setupLabelToggle() {
     const bounds = show ? map.getBounds() : null;
     for (const sid in siteMarkers) {
       const m = siteMarkers[sid];
-      const inView = show && bounds.contains(m.getLatLng());
+      const inView = show && !skipLabel.has(sid) && bounds.contains(m.getLatLng());
       if (inView && !m._labelOn) {
         m.bindTooltip(sid, { permanent: true, direction: 'right', offset: [6, 0], className: 'site-label' });
         m._labelOn = true;
