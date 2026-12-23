@@ -332,6 +332,14 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   #map { min-height: 250px; }
   .top-bar h1 { font-size: 12px; }
 }
+
+.leaflet-tooltip.site-label {
+  background: transparent; border: none; box-shadow: none; padding: 0 2px;
+  font-size: 9px; font-weight: 600; color: #cbd5e1; text-shadow: 0 0 3px #0a0e17, 0 0 3px #0a0e17;
+  pointer-events: none;
+}
+.leaflet-tooltip.site-label::before { display: none; }
+#map.labels-hidden .leaflet-tooltip.site-label { display: none; }
 </style>
 </head>
 <body>
@@ -369,6 +377,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       </div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
       <div class="legend-row"><div class="legend-sq" style="background:rgba(45,216,121,0.75)"></div><span class="legend-label">Zonal Office</span></div>
+      <div class="legend-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--muted)">
+          <input type="checkbox" id="union-toggle" style="margin:0">
+          Union Boundaries (test: Cumilla+Chandpur)
+        </label>
+      </div>
     </div>
   </div>
   <div class="panel">
@@ -746,6 +760,64 @@ async function init() {
   }
   // Auto-start SPRINT sync on page load
   setTimeout(() => sprintConnect(), 500);
+
+  setupUnionLayer();
+  setupLabelToggle();
+}
+
+function setupLabelToggle() {
+  const LABEL_MIN_ZOOM = 15;
+  let scheduled = false;
+  const update = () => {
+    scheduled = false;
+    const show = map.getZoom() >= LABEL_MIN_ZOOM;
+    const bounds = show ? map.getBounds() : null;
+    for (const sid in siteMarkers) {
+      const m = siteMarkers[sid];
+      const inView = show && bounds.contains(m.getLatLng());
+      if (inView && !m._labelOn) {
+        m.bindTooltip(sid, { permanent: true, direction: 'right', offset: [6, 0], className: 'site-label' });
+        m._labelOn = true;
+      } else if (!inView && m._labelOn) {
+        m.unbindTooltip();
+        m.bindTooltip(sid, { direction: 'top', offset: [0, -4] });
+        m._labelOn = false;
+      }
+    }
+  };
+  map.on('moveend zoomend', () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(update);
+  });
+  update();
+}
+
+let unionLayer = null;
+function setupUnionLayer() {
+  const cb = document.getElementById('union-toggle');
+  if (!cb) return;
+  cb.addEventListener('change', async () => {
+    if (!cb.checked) {
+      if (unionLayer) map.removeLayer(unionLayer);
+      return;
+    }
+    if (unionLayer) { unionLayer.addTo(map); unionLayer.bringToBack(); return; }
+    try {
+      const r = await fetch('union_boundaries_test.geojson');
+      const gj = await r.json();
+      unionLayer = L.geoJSON(gj, {
+        style: { color: '#ffb020', weight: 1.5, fillOpacity: 0.03, opacity: 0.7 },
+        onEachFeature: (f, layer) => {
+          layer.bindTooltip(f.properties.shapeName + ' (' + f.properties.district + ')', { sticky: true });
+        },
+      }).addTo(map);
+      unionLayer.bringToBack();
+    } catch (e) {
+      console.error('union layer load failed', e);
+      cb.checked = false;
+    }
+  });
 }
 
 function buildMap() {
