@@ -333,6 +333,26 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   .top-bar h1 { font-size: 12px; }
 }
 
+.site-search-wrap { position: relative; width: 220px; }
+#site-search {
+  width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-size: 12px;
+}
+#site-search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#site-search::placeholder { color: var(--muted); }
+.site-search-results {
+  display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 2000;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+  max-height: 280px; overflow-y: auto; box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+}
+.site-search-results.open { display: block; }
+.site-search-item { padding: 6px 8px; font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px; }
+.site-search-item:last-child { border-bottom: none; }
+.site-search-item:hover, .site-search-item.active { background: var(--card); }
+.site-search-item .ssi-code { font-weight: 700; color: var(--text); }
+.site-search-item .ssi-meta { color: var(--muted); font-size: 10px; }
+.site-search-empty { padding: 8px; font-size: 12px; color: var(--muted); }
+
 .leaflet-tooltip.site-label {
   background: rgba(10,14,23,0.82); border: 1px solid rgba(255,255,255,0.25); border-radius: 3px;
   padding: 1px 4px; box-shadow: none;
@@ -352,6 +372,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 <div class="top-bar">
   <h1>⚡ Chattogram Power Line Map</h1>
+  <div class="site-search-wrap" id="site-search-wrap">
+    <input type="text" id="site-search" placeholder="Search site code..." autocomplete="off">
+    <div id="site-search-results" class="site-search-results"></div>
+  </div>
   <div class="stats">
     <span class="sg">Feeders: <span class="stat-val" id="st-feeders">0</span></span>
     <span>Sites: <span class="stat-val" id="st-sites">0</span></span>
@@ -751,9 +775,14 @@ async function init() {
     const mr = await fetch('site_master_ctg.json');
     DATA.siteMaster = await mr.json();
   } catch(e) { DATA.siteMaster = {}; }
+  try {
+    const er = await fetch('site_extra.json');
+    DATA.siteExtra = await er.json();
+  } catch(e) { DATA.siteExtra = {}; }
   buildMap();
   document.getElementById('loader').style.display = 'none';
   setupEvents();
+  setupSiteSearch();
   const saved = loadAlarmData();
   if (saved) {
     document.getElementById('alarm-input').value = saved.text;
@@ -810,6 +839,72 @@ function setupLabelToggle() {
     requestAnimationFrame(update);
   });
   update();
+}
+
+function setupSiteSearch() {
+  const input = document.getElementById('site-search');
+  const results = document.getElementById('site-search-results');
+  if (!input || !results) return;
+  let activeIdx = -1;
+  let matches = [];
+
+  const nameOf = sid => {
+    const a = DATA.allSites.find(x => x[0] === sid);
+    return a ? a[3] : '';
+  };
+
+  const render = () => {
+    if (!matches.length) {
+      results.innerHTML = '<div class="site-search-empty">No site found</div>';
+      results.classList.add('open');
+      return;
+    }
+    results.innerHTML = matches.map((sid, i) => {
+      const pm = getSitePM(sid) || '';
+      const nm = nameOf(sid);
+      return `<div class="site-search-item${i === activeIdx ? ' active' : ''}" data-sid="${sid}">
+        <span class="ssi-code">${sid}</span><span class="ssi-meta">${[pm, nm].filter(Boolean).join(' · ')}</span>
+      </div>`;
+    }).join('');
+    results.classList.add('open');
+  };
+
+  const selectSite = sid => {
+    const m = siteMarkers[sid];
+    if (!m) return;
+    map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
+    setTimeout(() => m.openPopup(), 300);
+    results.classList.remove('open');
+    input.value = sid;
+  };
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toUpperCase();
+    activeIdx = -1;
+    if (!q) { results.classList.remove('open'); matches = []; return; }
+    matches = Object.keys(siteMarkers)
+      .filter(sid => sid.toUpperCase().includes(q))
+      .sort((a, b) => a.indexOf(q) - b.indexOf(q) || a.length - b.length)
+      .slice(0, 20);
+    render();
+  });
+
+  input.addEventListener('keydown', e => {
+    if (!results.classList.contains('open')) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(activeIdx + 1, matches.length - 1); render(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = Math.max(activeIdx - 1, 0); render(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const sid = matches[activeIdx] ?? matches[0]; if (sid) selectSite(sid); }
+    else if (e.key === 'Escape') { results.classList.remove('open'); }
+  });
+
+  results.addEventListener('click', e => {
+    const item = e.target.closest('.site-search-item');
+    if (item && item.dataset.sid) selectSite(item.dataset.sid);
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#site-search-wrap')) results.classList.remove('open');
+  });
 }
 
 let unionLayer = null;
@@ -1025,6 +1120,9 @@ function buildPopup(sid, la, lo) {
   if (ranType) h += `<div class="pop-row"><span class="pop-label">RAN Type</span><span class="pop-val" style="font-weight:700;color:#60a5fa">${ranType}</span></div>`;
   if (tco) h += `<div class="pop-row"><span class="pop-label">TowerCo Code</span><span class="pop-val" style="font-family:monospace">${tco}</span></div>`;
   h += `<div class="pop-row"><span class="pop-label">Lat, Lon</span><span class="pop-val">${la}, ${lo}</span></div>`;
+  const extra = DATA.siteExtra && DATA.siteExtra[sid];
+  if (extra && extra.lp) h += `<div class="pop-row"><span class="pop-label">Link Path</span><span class="pop-val" style="font-family:monospace;font-size:10px">${extra.lp}</span></div>`;
+  if (extra && extra.ds) h += `<div class="pop-row"><span class="pop-label">Dependent Sites</span><span class="pop-val">${extra.ds}</span></div>`;
   const master = DATA.siteMaster && DATA.siteMaster[sid];
   if (info) {
     if (fg) h += `<div class="pop-row"><span class="pop-label">Feeder</span><span class="pop-val">${fg.f.split('-').pop()} (${fg.n} sites, conf ${fg.c})</span></div>`;
