@@ -282,7 +282,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .sprint-tbl .col-mf { color:var(--orange); }
 .sprint-tbl .col-batt { color:#facc15; }
 .sprint-tbl .col-down { color:var(--red); }
-.sprint-tbl .col-door { color:#22d3ee; }
+.sprint-tbl .col-door { color:#ec4899; }
 .sprint-tbl .col-gen { color:#2dd879; }
 .sprint-tbl .col-pm-eco { color:#a78bfa; }
 .sprint-tbl .col-pm-umb { color:#ff9f1a; }
@@ -303,6 +303,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .ctg-tab:last-child { border-radius:0 4px 4px 0; }
 .ctg-tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
 .ctg-tab[data-ctab="pg"].active { background:#a78bfa; border-color:#a78bfa; }
+.ctg-tab[data-ctab="door"].active { background:#ec4899; border-color:#ec4899; }
+.ctg-tab[data-ctab="gen"].active { background:#2dd879; border-color:#2dd879; }
 .ctg-matrix-tabs { display:flex; gap:0; margin:6px 0 4px; }
 .ctg-mtab { flex:1; padding:3px 0; text-align:center; font-size:8.5px; font-weight:600;
   background:var(--bg); border:1px solid var(--border); cursor:pointer; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
@@ -401,7 +403,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT Down (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#ff9f1a;border:1px solid #fff"></div><span class="legend-label">Mains Fail (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#facc15;border:1px solid #fff"></div><span class="legend-label">Battery Alarm (Live)</span></div>
-        <div class="legend-row"><div class="legend-dot" style="background:#22d3ee;border:1px solid #fff"></div><span class="legend-label">Door Open (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#ec4899;border:1px solid #fff"></div><span class="legend-label">Door Open (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#2dd879;border:1px solid #fff"></div><span class="legend-label">Generator Running (Live)</span></div>
       </div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
@@ -424,7 +426,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           <div class="si-row"><span class="si-label">Site Down</span><span class="si-val" style="color:var(--red)" id="si-down">0</span></div>
           <div class="si-row"><span class="si-label">Mains Fail</span><span class="si-val" style="color:var(--orange)" id="si-mf">0</span></div>
           <div class="si-row"><span class="si-label">Battery Alarm</span><span class="si-val" style="color:#facc15" id="si-batt">0</span></div>
-          <div class="si-row"><span class="si-label">Door Open</span><span class="si-val" style="color:#22d3ee" id="si-door">0</span></div>
+          <div class="si-row"><span class="si-label">Door Open</span><span class="si-val" style="color:#ec4899" id="si-door">0</span></div>
           <div class="si-row"><span class="si-label">Generator Running</span><span class="si-val" style="color:#2dd879" id="si-gen">0</span></div>
           <div class="si-row"><span class="si-label">On Map</span><span class="si-val" style="color:var(--red)" id="si-mapped">0</span></div>
           <div class="si-row"><span class="si-label">PG Running (Umbrella)</span><span class="si-val" id="si-pg">0</span></div>
@@ -465,6 +467,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <div class="ctg-tab active" data-ctab="down">Down <span id="ctg-tc-down"></span></div>
             <div class="ctg-tab" data-ctab="mf">MF <span id="ctg-tc-mf"></span></div>
             <div class="ctg-tab" data-ctab="batt">Batt <span id="ctg-tc-batt"></span></div>
+            <div class="ctg-tab" data-ctab="door" style="background:#ec489922;border-color:#ec489944">Door <span id="ctg-tc-door"></span></div>
+            <div class="ctg-tab" data-ctab="gen" style="background:#2dd87922;border-color:#2dd87944">Gen <span id="ctg-tc-gen"></span></div>
             <div class="ctg-tab" data-ctab="pg" style="background:#a78bfa22;border-color:#a78bfa44">PG <span id="ctg-tc-pg"></span></div>
           </div>
           <div id="ctg-chips" class="ctg-chips"></div>
@@ -1100,22 +1104,33 @@ function buildPopup(sid, la, lo) {
     if (alarm.tech) h += `<div class="pop-row"><span class="pop-label">Tech</span><span class="pop-val">${alarm.tech}</span></div>`;
     if (alarm.time) h += `<div class="pop-row"><span class="pop-label">Since</span><span class="pop-val">${alarm.time}</span></div>`;
   }
-  // SPRINT live overlay
-  if (sprintDownMarkers[sid]) {
-    const dItem = sprintData?.down?.find(x => x.site === sid);
-    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">${dItem?.type||'Site Down'}</span></div>`;
-    if (dItem?.time) h += `<div class="pop-row"><span class="pop-label">Down Since</span><span class="pop-val">${dItem.time}</span></div>`;
-    if (dItem?.reason) h += `<div class="pop-row"><span class="pop-label">Reason</span><span class="pop-val">${dItem.reason}</span></div>`;
+  // SPRINT live overlay — check each alarm list directly (not the marker-color priority flags,
+  // which only track the single color shown on the dot and so hide e.g. MF once Down is also true)
+  const dItem = sprintData?.down?.find(x => x.site === sid);
+  const mfItem = sprintData?.mf?.find(x => x.site === sid);
+  const bItem = sprintData?.batt?.find(x => x.site === sid);
+  const doorItem = sprintData?.door?.find(x => x.site === sid);
+  const genItem = sprintData?.gen?.find(x => x.site === sid);
+  if (dItem) {
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ef4444;font-weight:700">${dItem.type||'Site Down'}</span></div>`;
+    if (dItem.time) h += `<div class="pop-row"><span class="pop-label">Down Since</span><span class="pop-val">${dItem.time}</span></div>`;
+    if (dItem.reason) h += `<div class="pop-row"><span class="pop-label">Reason</span><span class="pop-val">${dItem.reason}</span></div>`;
   }
-  if (sprintMfMarkers[sid]) {
-    const mfItem = sprintData?.mf?.find(x => x.site === sid);
+  if (mfItem) {
     h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ff9f1a;font-weight:700">Mains Fail</span></div>`;
-    if (mfItem?.time) h += `<div class="pop-row"><span class="pop-label">MF Since</span><span class="pop-val">${mfItem.time}</span></div>`;
+    if (mfItem.time) h += `<div class="pop-row"><span class="pop-label">MF Since</span><span class="pop-val">${mfItem.time}</span></div>`;
   }
-  if (sprintBattMarkers[sid]) {
-    const bItem = sprintData?.batt?.find(x => x.site === sid);
+  if (bItem) {
     h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#facc15;font-weight:700">Battery Alarm</span></div>`;
-    if (bItem?.time) h += `<div class="pop-row"><span class="pop-label">Batt Since</span><span class="pop-val">${bItem.time}</span></div>`;
+    if (bItem.time) h += `<div class="pop-row"><span class="pop-label">Batt Since</span><span class="pop-val">${bItem.time}</span></div>`;
+  }
+  if (doorItem) {
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ec4899;font-weight:700">Door Open</span></div>`;
+    if (doorItem.time) h += `<div class="pop-row"><span class="pop-label">Door Since</span><span class="pop-val">${doorItem.time}</span></div>`;
+  }
+  if (genItem) {
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#2dd879;font-weight:700">Generator Running</span></div>`;
+    if (genItem.time) h += `<div class="pop-row"><span class="pop-label">Gen Since</span><span class="pop-val">${genItem.time}</span></div>`;
   }
   if (sprintPgSet.has(sid)) {
     h += `<div class="pop-row"><span class="pop-label">PG Status</span><span class="pop-val" style="color:#2dd879;font-weight:700">PG Running (Umbrella)</span></div>`;
@@ -1919,7 +1934,7 @@ function sprintRender(d) {
   (d.door || []).forEach(item => {
     const m = siteMarkers[item.site];
     if (m && !sprintDownMarkers[item.site] && !sprintMfMarkers[item.site] && !sprintBattMarkers[item.site]) {
-      m.setStyle({ fillColor: '#22d3ee', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
+      m.setStyle({ fillColor: '#ec4899', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
       m.bringToFront();
       sprintDoorMarkers[item.site] = true;
     }
@@ -2053,7 +2068,7 @@ function _rebuildAll() {
   ctgBuildMatrix(null);
   ctgMapHighlight();
   if (sprintData && sprintData.status === 'connected') {
-    const all = { down: (sprintData.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (sprintData.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (sprintData.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (sprintData.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
+    const all = { down: (sprintData.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (sprintData.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (sprintData.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), door: (sprintData.door||[]).filter(x=>x.ci==='CHATTOGRAM'), gen: (sprintData.gen||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (sprintData.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
     ctgBuildPmChips(all);
     ctgBuildStChips(all);
     if (ctgActiveTab === 'pg') ctgBuildMfStatusChips(all);
@@ -2079,15 +2094,18 @@ function _rebuildAll() {
 
 // === Chattogram Circle Section ===
 let ctgActiveTab = 'down', ctgActiveSC = '', ctgActivePM = '', ctgActiveST = '', ctgPgMfFilter = '';
+let ctgActiveHourSlots = new Set(); // persists across periodic data refreshes; Ctrl/Cmd+click to combine slots
 
 function ctgRender(d) {
   if (!d || d.status !== 'connected') { document.getElementById('ctg-section').style.display = 'none'; return; }
   document.getElementById('ctg-section').style.display = '';
-  const all = { down: (d.down||[]), mf: (d.mf||[]), batt: (d.batt||[]), pg: (d.pg||[]) };
+  const all = { down: (d.down||[]), mf: (d.mf||[]), batt: (d.batt||[]), door: (d.door||[]), gen: (d.gen||[]), pg: (d.pg||[]) };
   for (const k of Object.keys(all)) all[k] = all[k].filter(x => x.ci === 'CHATTOGRAM');
   document.getElementById('ctg-tc-down').textContent = `(${all.down.length})`;
   document.getElementById('ctg-tc-mf').textContent = `(${all.mf.length})`;
   document.getElementById('ctg-tc-batt').textContent = `(${all.batt.length})`;
+  document.getElementById('ctg-tc-door').textContent = `(${all.door.length})`;
+  document.getElementById('ctg-tc-gen').textContent = `(${all.gen.length})`;
   document.getElementById('ctg-tc-pg').textContent = `(${all.pg.length})`;
   const isPg = ctgActiveTab === 'pg';
   document.getElementById('ctg-mf-status-chips').style.display = isPg ? '' : 'none';
@@ -2096,7 +2114,7 @@ function ctgRender(d) {
   if (isPg) {
     thead.innerHTML = '<tr><th>Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>PG Since</th><th>Volt</th><th>MF</th><th>Batt</th><th>SC</th></tr>';
   } else {
-    thead.innerHTML = '<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Volt</th><th>Time</th><th>SC</th></tr>';
+    thead.innerHTML = '<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Volt</th><th>Time</th><th title="Other alarm types active on the same site right now — a Down can otherwise hide that Mains Fail/Battery is also active">Co-Alarms</th><th>SC</th></tr>';
   }
   ctgBuildChips(all);
   ctgBuildPmChips(all);
@@ -2274,8 +2292,9 @@ function _buildPgDurMatrix(pgEnriched) {
 function ctgMapHighlight(cellSiteFilter) {
   if (!sprintData) return;
   const d = sprintData;
-  const allCtg = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[]), ...(d.pg||[])].filter(x => x.ci === 'CHATTOGRAM');
-  const tabList = ctgActiveTab === 'pg' ? (d.pg||[]) : ctgActiveTab === 'down' ? (d.down||[]) : ctgActiveTab === 'mf' ? (d.mf||[]) : (d.batt||[]);
+  const allCtg = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[]), ...(d.door||[]), ...(d.gen||[]), ...(d.pg||[])].filter(x => x.ci === 'CHATTOGRAM');
+  const tabListMap = { down: d.down, mf: d.mf, batt: d.batt, door: d.door, gen: d.gen, pg: d.pg };
+  const tabList = tabListMap[ctgActiveTab] || [];
   let filtered = tabList.filter(x => x.ci === 'CHATTOGRAM');
   if (ctgActiveSC) filtered = filtered.filter(x => x.subcenter === ctgActiveSC);
   if (cellSiteFilter) {
@@ -2317,7 +2336,9 @@ function ctgMapHighlight(cellSiteFilter) {
     if (!m) return;
     const isDown = (d.down||[]).some(dd => dd.site === x.site);
     const isMf = (d.mf||[]).some(dd => dd.site === x.site);
-    const color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : '#facc15';
+    const isDoor = (d.door||[]).some(dd => dd.site === x.site);
+    const isGen = (d.gen||[]).some(dd => dd.site === x.site);
+    const color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : ctgActiveTab === 'door' && isDoor ? '#ec4899' : ctgActiveTab === 'gen' && isGen ? '#2dd879' : '#facc15';
     m.setStyle({ fillColor: color, color: '#fff', weight: 2.5, fillOpacity: 1, radius: 10 });
     m.bringToFront();
     bounds.push(m.getLatLng());
@@ -2332,7 +2353,7 @@ function ctgBuildTable(all, cellSiteFilter) {
   if (!all) {
     const d = sprintData;
     if (!d) return;
-    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (d.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
+    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), door: (d.door||[]).filter(x=>x.ci==='CHATTOGRAM'), gen: (d.gen||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (d.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
   }
   const isPg = ctgActiveTab === 'pg';
   let list = all[ctgActiveTab] || [];
@@ -2360,36 +2381,48 @@ function ctgBuildTable(all, cellSiteFilter) {
   });
   const colors = {'<1h':'#6b7590','1-2h':'#60a5fa','2-3h':'#2dd879','3-4h':'#facc15','4-5h':'#ff9f1a','5-6h':'#ef4444','6h+':'#dc2626'};
   const bar = document.getElementById('ctg-hour-bar');
+  // Drop any selected slot that no longer has data this refresh, so stale selections don't stick forever
+  for (const k of Array.from(ctgActiveHourSlots)) { if (!buckets[k]) ctgActiveHourSlots.delete(k); }
   bar.innerHTML = Object.entries(buckets).filter(([,v])=>v>0).map(([k,v]) =>
-    `<div style="flex:${v};background:${colors[k]};color:#000;cursor:pointer" data-slot="${k}">${k}:${v}</div>`
+    `<div style="flex:${v};background:${colors[k]};color:#000;cursor:pointer${ctgActiveHourSlots.has(k) ? ';outline:2px solid #fff;outline-offset:-2px;font-weight:800' : ''}" data-slot="${k}">${k}:${v}</div>`
   ).join('');
   const detailPanel = document.getElementById('ctg-hour-detail');
-  detailPanel.style.display = 'none';
+  const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
+  const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
+  // Renders from ctgActiveHourSlots (persistent state) so it survives periodic data refreshes
+  // instead of being forced shut every ~10s like it used to be.
+  function _renderHourDetail() {
+    if (!ctgActiveHourSlots.size) { detailPanel.style.display = 'none'; return; }
+    const slots = Array.from(ctgActiveHourSlots);
+    const sites = slots.flatMap(k => bucketSites[k] || []);
+    if (!sites.length) { detailPanel.style.display = 'none'; return; }
+    detailPanel.innerHTML = `<div style="font-weight:700;color:${isPg?'#a78bfa':'var(--accent)'};margin-bottom:4px">${slots.join(' + ')} — ${sites.length} sites</div>` +
+      `<table style="width:100%;font-size:9px;border-collapse:collapse"><thead><tr style="color:var(--muted)"><th style="text-align:left">Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>SC</th></tr></thead><tbody>` +
+      sites.map(x => `<tr data-site="${x.site}" style="cursor:pointer;border-bottom:1px solid var(--border)"><td class="col-site">${x.site}</td><td>${clsShort(x.cls)}</td><td>${x.pm||''}</td><td>${stShort(x.st)}</td><td style="font-weight:600">${x._dur.text}</td><td>${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`).join('') +
+      `</tbody></table>`;
+    detailPanel.style.display = '';
+    detailPanel.querySelectorAll('tr[data-site]').forEach(r => r.addEventListener('click', () => _zoomToSite(r.dataset.site)));
+  }
   bar.querySelectorAll('[data-slot]').forEach(seg => {
-    seg.addEventListener('click', () => {
+    seg.addEventListener('click', (ev) => {
       const slot = seg.dataset.slot;
-      const sites = bucketSites[slot] || [];
-      if (!sites.length) { detailPanel.style.display = 'none'; return; }
-      const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
-      const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
-      detailPanel.innerHTML = `<div style="font-weight:700;color:${isPg?'#a78bfa':'var(--accent)'};margin-bottom:4px">${slot} — ${sites.length} sites</div>` +
-        `<table style="width:100%;font-size:9px;border-collapse:collapse"><thead><tr style="color:var(--muted)"><th style="text-align:left">Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>SC</th></tr></thead><tbody>` +
-        sites.map(x => `<tr data-site="${x.site}" style="cursor:pointer;border-bottom:1px solid var(--border)"><td class="col-site">${x.site}</td><td>${clsShort(x.cls)}</td><td>${x.pm||''}</td><td>${stShort(x.st)}</td><td style="font-weight:600">${x._dur.text}</td><td>${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`).join('') +
-        `</tbody></table>`;
-      detailPanel.style.display = '';
-      detailPanel.querySelectorAll('tr[data-site]').forEach(r => r.addEventListener('click', () => _zoomToSite(r.dataset.site)));
+      if (ev.ctrlKey || ev.metaKey) {
+        if (ctgActiveHourSlots.has(slot)) ctgActiveHourSlots.delete(slot); else ctgActiveHourSlots.add(slot);
+      } else {
+        ctgActiveHourSlots = (ctgActiveHourSlots.size === 1 && ctgActiveHourSlots.has(slot)) ? new Set() : new Set([slot]);
+      }
+      ctgBuildTable(null); // re-render whole section so bar highlight + detail panel stay in sync
     });
   });
+  _renderHourDetail();
 
   // Table
   const tbody = document.getElementById('ctg-tbody');
-  const colSpan = isPg ? 10 : 9;
+  const colSpan = 10;
   if (!enriched.length) { tbody.innerHTML = `<tr><td colspan="${colSpan}" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>`; return; }
   const durColor = h => h>=6?'#ef4444':h>=4?'#ff9f1a':h>=2?'#facc15':'var(--muted)';
   const pmCls = pm => pm==='Edotco'?'col-pm-eco':pm==='Umbrella'?'col-pm-umb':pm==='STL'?'col-pm-stl':'';
-  const stShort = s => s==='MACRO'?'MAC':s==='MICRO'?'MIC':s==='SMALL CELL'?'SC':s==='IBS'?'IBS':s==='LIGHT COLO'?'LC':s||'';
   const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':c==='Hill Tracts'?'#22d3ee':'var(--muted)';
-  const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
 
   const voltMap = (sprintData && sprintData.voltage) || {};
   const voltCell = site => {
@@ -2408,9 +2441,20 @@ function ctgBuildTable(all, cellSiteFilter) {
       return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.pg_time||x.time||''}</td>${voltCell(x.site)}<td style="font-weight:700;color:${hasMf?'var(--orange)':'var(--muted)'}">${hasMf?'⚠ YES':'-'}</td><td style="font-weight:700;color:${hasBatt?'#facc15':'var(--muted)'}">${hasBatt?'YES':'-'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
     }).join('');
   } else {
-    tbody.innerHTML = enriched.map(x =>
-      `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td>${voltCell(x.site)}<td class="col-time">${x.time||''}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`
-    ).join('');
+    // A Down alarm can otherwise hide that Mains Fail/Battery is also active on the same site
+    // (SPRINT's own feed may stop showing MF once a site goes fully Down) — surface all three.
+    const coTypes = [
+      { key: 'down', label: 'Down', color: 'var(--red)' },
+      { key: 'mf', label: 'MF', color: 'var(--orange)' },
+      { key: 'batt', label: 'Batt', color: '#facc15' },
+    ];
+    const coMaps = {};
+    coTypes.forEach(t => { coMaps[t.key] = new Map((all[t.key]||[]).map(e => [e.site, e])); });
+    tbody.innerHTML = enriched.map(x => {
+      const co = coTypes.filter(t => t.key !== ctgActiveTab && coMaps[t.key].has(x.site))
+        .map(t => `<span style="color:${t.color};font-weight:700;margin-right:4px" title="${coMaps[t.key].get(x.site).time||''}">${t.label}</span>`).join('');
+      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td>${voltCell(x.site)}<td class="col-time">${x.time||''}</td><td style="font-size:9px">${co||'<span style="color:var(--muted)">-</span>'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
+    }).join('');
   }
 }
 
@@ -2432,7 +2476,7 @@ function ctgBuildMatrix(all) {
   if (!all) {
     const d = sprintData;
     if (!d) return;
-    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (d.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
+    all = { down: (d.down||[]).filter(x=>x.ci==='CHATTOGRAM'), mf: (d.mf||[]).filter(x=>x.ci==='CHATTOGRAM'), batt: (d.batt||[]).filter(x=>x.ci==='CHATTOGRAM'), door: (d.door||[]).filter(x=>x.ci==='CHATTOGRAM'), gen: (d.gen||[]).filter(x=>x.ci==='CHATTOGRAM'), pg: (d.pg||[]).filter(x=>x.ci==='CHATTOGRAM') };
   }
   let list = all[ctgActiveTab] || [];
   if (ctgActiveSC) list = list.filter(x => x.subcenter === ctgActiveSC);
@@ -2443,7 +2487,7 @@ function ctgBuildMatrix(all) {
   }
 
   // Update alarm type label
-  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'], pg: ['▼ PG Running Duration', '#a78bfa'] };
+  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'], door: ['▼ Door Open Duration', '#ec4899'], gen: ['▼ Generator Running Duration', '#2dd879'], pg: ['▼ PG Running Duration', '#a78bfa'] };
   const [labelText, labelColor] = labelMap[ctgActiveTab] || ['Duration', 'var(--muted)'];
   const lbl = document.getElementById('ctg-matrix-label');
   lbl.textContent = labelText;
