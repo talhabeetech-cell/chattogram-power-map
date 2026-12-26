@@ -2452,7 +2452,7 @@ function ctgBuildTable(all, cellSiteFilter) {
     coTypes.forEach(t => { coMaps[t.key] = new Map((all[t.key]||[]).map(e => [e.site, e])); });
     tbody.innerHTML = enriched.map(x => {
       const co = coTypes.filter(t => t.key !== ctgActiveTab && coMaps[t.key].has(x.site))
-        .map(t => `<span style="color:${t.color};font-weight:700;margin-right:4px" title="${coMaps[t.key].get(x.site).time||''}">${t.label}</span>`).join('');
+        .map(t => `<span style="color:${t.color};font-weight:700;margin-right:6px;white-space:nowrap">${t.label} ${coMaps[t.key].get(x.site).time||''}</span>`).join('');
       return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td>${voltCell(x.site)}<td class="col-time">${x.time||''}</td><td style="font-size:9px">${co||'<span style="color:var(--muted)">-</span>'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
     }).join('');
   }
