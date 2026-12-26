@@ -94,7 +94,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .cat-btn[data-cat="mf"].active { background: var(--red); border-color: var(--red); }
 .cat-btn[data-cat="edotco"].active { background: var(--purple); border-color: var(--purple); }
 .cat-btn[data-cat="umbrella"].active { background: var(--orange); border-color: var(--orange); }
-.cat-btn[data-cat="stl"].active { background: #14b8a6; border-color: #14b8a6; }
+.cat-btn[data-cat="stl"].active { background: #06b6d4; border-color: #06b6d4; }
 
 .summary-box {
   background: var(--card); border-radius: 8px; padding: 8px 10px;
@@ -227,7 +227,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .pm-chip[data-pm="ALL"].active { background: var(--accent); border-color: var(--accent); }
 .pm-chip[data-pm="EDOTCO"].active { background: #a78bfa; border-color: #a78bfa; }
 .pm-chip[data-pm="UMBRELLA"].active { background: #ff9f1a; border-color: #ff9f1a; }
-.pm-chip[data-pm="STL"].active { background: #14b8a6; border-color: #14b8a6; }
+.pm-chip[data-pm="STL"].active { background: #06b6d4; border-color: #06b6d4; }
 .pm-chip[data-pm="OTHER"].active { background: #6b7590; border-color: #6b7590; }
 
 /* SPRINT Sync */
@@ -282,11 +282,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .sprint-tbl .col-mf { color:var(--orange); }
 .sprint-tbl .col-batt { color:#facc15; }
 .sprint-tbl .col-down { color:var(--red); }
-.sprint-tbl .col-door { color:#ec4899; }
-.sprint-tbl .col-gen { color:#2dd879; }
+.sprint-tbl .col-door { color:#d946ef; }
+.sprint-tbl .col-gen { color:#06b6d4; }
 .sprint-tbl .col-pm-eco { color:#a78bfa; }
 .sprint-tbl .col-pm-umb { color:#ff9f1a; }
-.sprint-tbl .col-pm-stl { color:#14b8a6; }
+.sprint-tbl .col-pm-stl { color:#06b6d4; }
 .ctg-sec { margin-top:4px; }
 .ctg-sec .sec-head { font-size:11px; font-weight:700; color:var(--accent); padding:6px 0 4px; border-top:1px solid var(--border); }
 .ctg-chips { display:flex; flex-wrap:wrap; gap:3px; margin-bottom:6px; }
@@ -303,8 +303,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .ctg-tab:last-child { border-radius:0 4px 4px 0; }
 .ctg-tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
 .ctg-tab[data-ctab="pg"].active { background:#a78bfa; border-color:#a78bfa; }
-.ctg-tab[data-ctab="door"].active { background:#ec4899; border-color:#ec4899; }
-.ctg-tab[data-ctab="gen"].active { background:#2dd879; border-color:#2dd879; }
+.ctg-tab[data-ctab="door"].active { background:#d946ef; border-color:#d946ef; }
+.ctg-tab[data-ctab="gen"].active { background:#06b6d4; border-color:#06b6d4; }
 .ctg-matrix-tabs { display:flex; gap:0; margin:6px 0 4px; }
 .ctg-mtab { flex:1; padding:3px 0; text-align:center; font-size:8.5px; font-weight:600;
   background:var(--bg); border:1px solid var(--border); cursor:pointer; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
@@ -403,8 +403,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT Down (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#ff9f1a;border:1px solid #fff"></div><span class="legend-label">Mains Fail (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#facc15;border:1px solid #fff"></div><span class="legend-label">Battery Alarm (Live)</span></div>
-        <div class="legend-row"><div class="legend-dot" style="background:#ec4899;border:1px solid #fff"></div><span class="legend-label">Door Open (Live)</span></div>
-        <div class="legend-row"><div class="legend-dot" style="background:#2dd879;border:1px solid #fff"></div><span class="legend-label">Generator Running (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#d946ef;border:1px solid #fff"></div><span class="legend-label">Door Open (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#06b6d4;border:1px solid #fff"></div><span class="legend-label">Generator Running (Live)</span></div>
       </div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
       <div class="legend-row"><div class="legend-sq" style="background:rgba(45,216,121,0.75)"></div><span class="legend-label">Zonal Office</span></div>
@@ -426,8 +426,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           <div class="si-row"><span class="si-label">Site Down</span><span class="si-val" style="color:var(--red)" id="si-down">0</span></div>
           <div class="si-row"><span class="si-label">Mains Fail</span><span class="si-val" style="color:var(--orange)" id="si-mf">0</span></div>
           <div class="si-row"><span class="si-label">Battery Alarm</span><span class="si-val" style="color:#facc15" id="si-batt">0</span></div>
-          <div class="si-row"><span class="si-label">Door Open</span><span class="si-val" style="color:#ec4899" id="si-door">0</span></div>
-          <div class="si-row"><span class="si-label">Generator Running</span><span class="si-val" style="color:#2dd879" id="si-gen">0</span></div>
+          <div class="si-row"><span class="si-label">Door Open</span><span class="si-val" style="color:#d946ef" id="si-door">0</span></div>
+          <div class="si-row"><span class="si-label">Generator Running</span><span class="si-val" style="color:#06b6d4" id="si-gen">0</span></div>
           <div class="si-row"><span class="si-label">On Map</span><span class="si-val" style="color:var(--red)" id="si-mapped">0</span></div>
           <div class="si-row"><span class="si-label">PG Running (Umbrella)</span><span class="si-val" id="si-pg">0</span></div>
           <div class="si-row"><span class="si-label">Last Sync</span><span class="si-val" id="si-time">-</span></div>
@@ -467,8 +467,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <div class="ctg-tab active" data-ctab="down">Down <span id="ctg-tc-down"></span></div>
             <div class="ctg-tab" data-ctab="mf">MF <span id="ctg-tc-mf"></span></div>
             <div class="ctg-tab" data-ctab="batt">Batt <span id="ctg-tc-batt"></span></div>
-            <div class="ctg-tab" data-ctab="door" style="background:#ec489922;border-color:#ec489944">Door <span id="ctg-tc-door"></span></div>
-            <div class="ctg-tab" data-ctab="gen" style="background:#2dd87922;border-color:#2dd87944">Gen <span id="ctg-tc-gen"></span></div>
+            <div class="ctg-tab" data-ctab="door" style="background:#d946ef22;border-color:#d946ef44">Door <span id="ctg-tc-door"></span></div>
+            <div class="ctg-tab" data-ctab="gen" style="background:#06b6d422;border-color:#06b6d444">Gen <span id="ctg-tc-gen"></span></div>
             <div class="ctg-tab" data-ctab="pg" style="background:#a78bfa22;border-color:#a78bfa44">PG <span id="ctg-tc-pg"></span></div>
           </div>
           <div id="ctg-chips" class="ctg-chips"></div>
@@ -1125,18 +1125,18 @@ function buildPopup(sid, la, lo) {
     if (bItem.time) h += `<div class="pop-row"><span class="pop-label">Batt Since</span><span class="pop-val">${bItem.time}</span></div>`;
   }
   if (doorItem) {
-    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#ec4899;font-weight:700">Door Open</span></div>`;
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#d946ef;font-weight:700">Door Open</span></div>`;
     if (doorItem.time) h += `<div class="pop-row"><span class="pop-label">Door Since</span><span class="pop-val">${doorItem.time}</span></div>`;
   }
   if (genItem) {
-    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#2dd879;font-weight:700">Generator Running</span></div>`;
+    h += `<div class="pop-row"><span class="pop-label">SPRINT Live</span><span class="pop-val" style="color:#06b6d4;font-weight:700">Generator Running</span></div>`;
     if (genItem.time) h += `<div class="pop-row"><span class="pop-label">Gen Since</span><span class="pop-val">${genItem.time}</span></div>`;
   }
   if (sprintPgSet.has(sid)) {
     h += `<div class="pop-row"><span class="pop-label">PG Status</span><span class="pop-val" style="color:#2dd879;font-weight:700">PG Running (Umbrella)</span></div>`;
   }
   if (pm) {
-    const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#ccc';
+    const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#06b6d4' : '#ccc';
     h += `<div class="pop-row"><span class="pop-label">Maintainer</span><span class="pop-val" style="color:${pmColor};font-weight:700">${pm}</span></div>`;
   }
   const ranType = getSiteRAN(sid);
@@ -1332,7 +1332,7 @@ function renderFilters() {
     const pm = getSitePM(a.site) || 'OTHER';
     pmCounts[pm] = (pmCounts[pm] || 0) + 1;
   });
-  const PM_COLORS = { ALL: 'var(--accent)', EDOTCO: '#a78bfa', UMBRELLA: '#ff9f1a', STL: '#14b8a6', OTHER: '#6b7590' };
+  const PM_COLORS = { ALL: 'var(--accent)', EDOTCO: '#a78bfa', UMBRELLA: '#ff9f1a', STL: '#06b6d4', OTHER: '#6b7590' };
   let pmHtml = '';
   for (const [pm, count] of Object.entries(pmCounts)) {
     const active = activePM === pm;
@@ -1448,7 +1448,7 @@ function renderAlarms() {
     const at = ALARM_TYPES[a.type] || { color: '#6b7590', label: a.type };
     const show = filteredSet.has(a.site + '|' + a.type);
     const pm = getSitePM(a.site);
-    const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#14b8a6' : '#999';
+    const pmColor = pm === 'EDOTCO' ? '#a78bfa' : pm === 'UMBRELLA' ? '#ff9f1a' : pm === 'STL' ? '#06b6d4' : '#999';
     const pmShort = pm ? pm.slice(0, 3) : '-';
     const sp = sprintSiteProfiles[a.site];
     const siteType = sp ? sp.st : '';
@@ -1589,7 +1589,7 @@ function setActiveCat(cat) {
   activeCat = cat;
   document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
 
-  const PM_COLORS = { EDOTCO: '#a78bfa', UMBRELLA: '#ff9f1a', STL: '#14b8a6', FTBL: '#6b7590' };
+  const PM_COLORS = { EDOTCO: '#a78bfa', UMBRELLA: '#ff9f1a', STL: '#06b6d4', FTBL: '#6b7590' };
 
   if (cat === 'mf' && parsedAlarms.length) { renderAlarms(); return; }
 
@@ -1934,7 +1934,7 @@ function sprintRender(d) {
   (d.door || []).forEach(item => {
     const m = siteMarkers[item.site];
     if (m && !sprintDownMarkers[item.site] && !sprintMfMarkers[item.site] && !sprintBattMarkers[item.site]) {
-      m.setStyle({ fillColor: '#ec4899', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
+      m.setStyle({ fillColor: '#d946ef', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
       m.bringToFront();
       sprintDoorMarkers[item.site] = true;
     }
@@ -1942,7 +1942,7 @@ function sprintRender(d) {
   (d.gen || []).forEach(item => {
     const m = siteMarkers[item.site];
     if (m && !sprintDownMarkers[item.site] && !sprintMfMarkers[item.site] && !sprintBattMarkers[item.site] && !sprintDoorMarkers[item.site]) {
-      m.setStyle({ fillColor: '#2dd879', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
+      m.setStyle({ fillColor: '#06b6d4', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
       m.bringToFront();
       sprintGenMarkers[item.site] = true;
     }
@@ -2159,7 +2159,7 @@ function ctgBuildPmChips(all) {
   const sorted = Object.entries(pmCounts).sort((a,b) => b[1]-a[1]);
   const el = document.getElementById('ctg-pm-chips');
   if (!sorted.length) { el.innerHTML = ''; return; }
-  const pmColor = p => p==='Edotco'?'#3b82f6':p==='Umbrella'?'#a78bfa':p==='STL'?'#22c55e':'var(--muted)';
+  const pmColor = p => p==='Edotco'?'#d946ef':p==='Umbrella'?'#a78bfa':p==='STL'?'#22c55e':'var(--muted)';
   el.innerHTML = `<span style="font-size:8px;color:var(--muted);margin-right:2px">PM:</span>` +
     `<div class="ctg-chip${ctgActivePM?'':' active'}" data-pm="">All</div>` +
     sorted.map(([pm,n]) => `<div class="ctg-chip${ctgActivePM===pm?' active':''}" data-pm="${pm}" style="border-color:${pmColor(pm)}">${pm}<span class="chip-n">${n}</span></div>`).join('');
@@ -2338,7 +2338,7 @@ function ctgMapHighlight(cellSiteFilter) {
     const isMf = (d.mf||[]).some(dd => dd.site === x.site);
     const isDoor = (d.door||[]).some(dd => dd.site === x.site);
     const isGen = (d.gen||[]).some(dd => dd.site === x.site);
-    const color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : ctgActiveTab === 'door' && isDoor ? '#ec4899' : ctgActiveTab === 'gen' && isGen ? '#2dd879' : '#facc15';
+    const color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : ctgActiveTab === 'door' && isDoor ? '#d946ef' : ctgActiveTab === 'gen' && isGen ? '#06b6d4' : '#facc15';
     m.setStyle({ fillColor: color, color: '#fff', weight: 2.5, fillOpacity: 1, radius: 10 });
     m.bringToFront();
     bounds.push(m.getLatLng());
@@ -2487,7 +2487,7 @@ function ctgBuildMatrix(all) {
   }
 
   // Update alarm type label
-  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'], door: ['▼ Door Open Duration', '#ec4899'], gen: ['▼ Generator Running Duration', '#2dd879'], pg: ['▼ PG Running Duration', '#a78bfa'] };
+  const labelMap = { down: ['▼ Site Down Duration', 'var(--red)'], mf: ['▼ Mains Fail Duration', 'var(--orange)'], batt: ['▼ Battery Alarm Duration', '#facc15'], door: ['▼ Door Open Duration', '#d946ef'], gen: ['▼ Generator Running Duration', '#06b6d4'], pg: ['▼ PG Running Duration', '#a78bfa'] };
   const [labelText, labelColor] = labelMap[ctgActiveTab] || ['Duration', 'var(--muted)'];
   const lbl = document.getElementById('ctg-matrix-label');
   lbl.textContent = labelText;
