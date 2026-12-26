@@ -2096,6 +2096,14 @@ function _rebuildAll() {
 let ctgActiveTab = 'down', ctgActiveSC = '', ctgActivePM = '', ctgActiveST = '', ctgPgMfFilter = '';
 let ctgActiveHourSlots = new Set(); // persists across periodic data refreshes; Ctrl/Cmd+click to combine slots
 
+// A Down alarm can otherwise hide that Mains Fail/Battery is also active on the same site
+// (SPRINT's own feed may stop showing MF once a site goes fully Down) — give each its own column.
+const CO_ALARM_TYPES = [
+  { key: 'down', label: 'Down', color: 'var(--red)' },
+  { key: 'mf', label: 'MF', color: 'var(--orange)' },
+  { key: 'batt', label: 'Batt', color: '#facc15' },
+];
+
 function ctgRender(d) {
   if (!d || d.status !== 'connected') { document.getElementById('ctg-section').style.display = 'none'; return; }
   document.getElementById('ctg-section').style.display = '';
@@ -2114,7 +2122,9 @@ function ctgRender(d) {
   if (isPg) {
     thead.innerHTML = '<tr><th>Site</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>PG Since</th><th>Volt</th><th>MF</th><th>Batt</th><th>SC</th></tr>';
   } else {
-    thead.innerHTML = '<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Volt</th><th>Time</th><th title="Other alarm types active on the same site right now — a Down can otherwise hide that Mains Fail/Battery is also active">Co-Alarms</th><th>SC</th></tr>';
+    const coCols = CO_ALARM_TYPES.filter(t => t.key !== ctgActiveTab)
+      .map(t => `<th title="${t.label} alarm time on this site, if active" style="color:${t.color}">${t.label}</th>`).join('');
+    thead.innerHTML = `<tr><th>Site</th><th>Type</th><th>Cls</th><th>PM</th><th>ST</th><th>Dur</th><th>Volt</th><th>Time</th>${coCols}<th>SC</th></tr>`;
   }
   ctgBuildChips(all);
   ctgBuildPmChips(all);
@@ -2418,7 +2428,7 @@ function ctgBuildTable(all, cellSiteFilter) {
 
   // Table
   const tbody = document.getElementById('ctg-tbody');
-  const colSpan = 10;
+  const colSpan = isPg ? 10 : 8 + CO_ALARM_TYPES.filter(t => t.key !== ctgActiveTab).length;
   if (!enriched.length) { tbody.innerHTML = `<tr><td colspan="${colSpan}" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>`; return; }
   const durColor = h => h>=6?'#ef4444':h>=4?'#ff9f1a':h>=2?'#facc15':'var(--muted)';
   const pmCls = pm => pm==='Edotco'?'col-pm-eco':pm==='Umbrella'?'col-pm-umb':pm==='STL'?'col-pm-stl':'';
@@ -2433,33 +2443,34 @@ function ctgBuildTable(all, cellSiteFilter) {
   };
 
   if (isPg) {
-    const mfSites = new Set((all.mf||[]).map(x=>x.site));
-    const battSites = new Set((all.batt||[]).map(x=>x.site));
+    const mfMap = new Map((all.mf||[]).map(x=>[x.site,x]));
+    const battMap = new Map((all.batt||[]).map(x=>[x.site,x]));
     tbody.innerHTML = enriched.map(x => {
-      const hasMf = mfSites.has(x.site);
-      const hasBatt = battSites.has(x.site);
-      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.pg_time||x.time||''}</td>${voltCell(x.site)}<td style="font-weight:700;color:${hasMf?'var(--orange)':'var(--muted)'}">${hasMf?'⚠ YES':'-'}</td><td style="font-weight:700;color:${hasBatt?'#facc15':'var(--muted)'}">${hasBatt?'YES':'-'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
+      const mfItem = mfMap.get(x.site);
+      const battItem = battMap.get(x.site);
+      const mfCell = mfItem ? `<span style="color:var(--orange);font-weight:700">${mfItem.time||'⚠'}</span>` : `<span style="color:var(--muted)">-</span>`;
+      const battCell = battItem ? `<span style="color:#facc15;font-weight:700">${battItem.time||'YES'}</span>` : `<span style="color:var(--muted)">-</span>`;
+      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td class="col-time">${x.pg_time||x.time||''}</td>${voltCell(x.site)}<td style="font-size:9px">${mfCell}</td><td style="font-size:9px">${battCell}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
     }).join('');
   } else {
     // A Down alarm can otherwise hide that Mains Fail/Battery is also active on the same site
-    // (SPRINT's own feed may stop showing MF once a site goes fully Down) — surface all three.
-    const coTypes = [
-      { key: 'down', label: 'Down', color: 'var(--red)' },
-      { key: 'mf', label: 'MF', color: 'var(--orange)' },
-      { key: 'batt', label: 'Batt', color: '#facc15' },
-    ];
+    // (SPRINT's own feed may stop showing MF once a site goes fully Down) — each gets its own column.
+    const activeCoTypes = CO_ALARM_TYPES.filter(t => t.key !== ctgActiveTab);
     const coMaps = {};
-    coTypes.forEach(t => { coMaps[t.key] = new Map((all[t.key]||[]).map(e => [e.site, e])); });
+    activeCoTypes.forEach(t => { coMaps[t.key] = new Map((all[t.key]||[]).map(e => [e.site, e])); });
     tbody.innerHTML = enriched.map(x => {
-      const co = coTypes.filter(t => t.key !== ctgActiveTab && coMaps[t.key].has(x.site))
-        .map(t => `<div style="display:flex;gap:4px;white-space:nowrap"><span style="color:${t.color};font-weight:700;min-width:22px">${t.label}</span><span style="color:var(--muted)">${coMaps[t.key].get(x.site).time||''}</span></div>`).join('');
-      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td>${voltCell(x.site)}<td class="col-time">${x.time||''}</td><td style="font-size:9px">${co||'<span style="color:var(--muted)">-</span>'}</td><td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
+      const coCells = activeCoTypes.map(t => {
+        const item = coMaps[t.key].get(x.site);
+        return item ? `<td style="font-size:9px;color:${t.color};font-weight:700">${item.time||''}</td>` : `<td style="font-size:9px;color:var(--muted)">-</td>`;
+      }).join('');
+      return `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td style="font-size:9px">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="${pmCls(x.pm)}" style="font-weight:600;font-size:9px">${x.pm||''}</td><td style="font-size:9px">${stShort(x.st)}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td>${voltCell(x.site)}<td class="col-time">${x.time||''}</td>${coCells}<td style="font-size:9px">${(x.subcenter||'').replace(/_/g,' ')}</td></tr>`;
     }).join('');
   }
 }
 
 // === CTG Duration Slot Matrix ===
 let ctgMatrixView = 'subcenter', ctgMatrixData = [], ctgMatrixActiveGroup = '', ctgMatrixActiveSlot = '';
+let ctgMatrixActiveCells = new Set(); // "group|slot" keys for the duration-matrix multi-select
 const HOUR_KEYS = ['<1h','1-2h','2-3h','3-4h','4-5h','5-6h','6h+'];
 
 function _hourBucket(hours) {
@@ -2605,52 +2616,83 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
   html += '</tr></tbody>';
   tbl.innerHTML = html;
 
-  // Click handlers for matrix CELLS (individual count clicks)
+  // Render the current ctgMatrixActiveCells selection (Set of "group|slot" keys) onto
+  // the table, sites panel, CTG table and map. Used by cell clicks AND by the
+  // post-refresh restore below, so the highlight survives the periodic data reload.
+  function _applyMatrixCellSelection() {
+    tbl.querySelectorAll('td.active-cell').forEach(c => c.classList.remove('active-cell'));
+    tbl.querySelectorAll('tr.active-row').forEach(r => r.classList.remove('active-row'));
+    const sitesPanel = document.getElementById('ctg-matrix-sites');
+
+    // drop stale keys that no longer exist in this refresh's data
+    for (const key of Array.from(ctgMatrixActiveCells)) {
+      if (!slotSites[key]) ctgMatrixActiveCells.delete(key);
+    }
+
+    if (ctgMatrixActiveCells.size === 0) {
+      sitesPanel.style.display = 'none';
+      ctgMatrixActiveGroup = '';
+      ctgMatrixActiveSlot = '';
+      if (field === 'subcenter' && ctgActiveSC) {
+        ctgActiveSC = '';
+        ctgBuildTable(null);
+        ctgMapHighlight();
+        document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', !c.dataset.sc));
+      }
+      return;
+    }
+
+    const groupsInSel = new Set();
+    let uniqueSites = [];
+    const parts = [];
+    ctgMatrixActiveCells.forEach(key => {
+      const [g, s] = key.split('|');
+      groupsInSel.add(g);
+      const cellSites = (slotSites[key] || []).map(x => x.site);
+      uniqueSites.push(...cellSites);
+      const cell = tbl.querySelector(`td[data-group="${g}"][data-slot="${s}"]`);
+      if (cell) { cell.classList.add('active-cell'); cell.closest('tr').classList.add('active-row'); }
+      parts.push(`<span style="color:var(--accent);font-weight:700">${g}</span> › <span style="color:#ff9f1a">${s}</span>`);
+    });
+    uniqueSites = [...new Set(uniqueSites)];
+
+    sitesPanel.innerHTML = `${parts.join(' + ')} <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent);cursor:pointer" onclick="_zoomToSite('${s}')">${s}</span>`).join(', ')}`;
+    sitesPanel.style.display = '';
+
+    if (field === 'subcenter' && groupsInSel.size === 1) {
+      const rawSC = [...groupsInSel][0].replace(/ /g, '_');
+      ctgActiveSC = rawSC;
+      ctgBuildTable(null, uniqueSites);
+      ctgMapHighlight(uniqueSites);
+      document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === rawSC));
+    } else {
+      if (field === 'subcenter') ctgActiveSC = '';
+      ctgBuildTable(null, uniqueSites);
+      ctgMapHighlight(uniqueSites);
+    }
+  }
+
+  // Click handlers for matrix CELLS (individual count clicks) — plain click selects
+  // just this slot, Ctrl/Cmd-click toggles it into/out of a multi-slot selection.
   tbl.querySelectorAll('tbody td[data-slot]').forEach(cell => {
     cell.addEventListener('click', (e) => {
       e.stopPropagation();
       const group = cell.dataset.group;
       const slot = cell.dataset.slot;
-      const skey = group + '|' + slot;
-      const wasActive = cell.classList.contains('active-cell');
+      const key = group + '|' + slot;
+      const isMulti = e.ctrlKey || e.metaKey;
 
-      tbl.querySelectorAll('td.active-cell').forEach(c => c.classList.remove('active-cell'));
-      tbl.querySelectorAll('tr.active-row').forEach(r => r.classList.remove('active-row'));
-      const sitesPanel = document.getElementById('ctg-matrix-sites');
-
-      if (wasActive) {
-        sitesPanel.style.display = 'none';
-        ctgMatrixActiveGroup = '';
-        ctgMatrixActiveSlot = '';
-        if (field === 'subcenter') {
-          ctgActiveSC = '';
-          ctgBuildTable(null);
-          ctgMapHighlight();
-          document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', !c.dataset.sc));
-        }
-        return;
-      }
-      cell.classList.add('active-cell');
-      cell.closest('tr').classList.add('active-row');
-      ctgMatrixActiveGroup = group;
-      ctgMatrixActiveSlot = slot;
-
-      const cellSites = slotSites[skey] || [];
-      const siteIds = cellSites.map(s => s.site);
-      const uniqueSites = [...new Set(siteIds)];
-      sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${group}</span> › <span style="color:#ff9f1a">${slot}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent);cursor:pointer" onclick="_zoomToSite('${s}')">${s}</span>`).join(', ')}`;
-      sitesPanel.style.display = '';
-
-      if (field === 'subcenter') {
-        const rawSC = group.replace(/ /g, '_');
-        ctgActiveSC = rawSC;
-        ctgBuildTable(null, uniqueSites);
-        ctgMapHighlight(uniqueSites);
-        document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === rawSC));
+      ctgMatrixActiveGroup = '';
+      ctgMatrixActiveSlot = '';
+      if (isMulti) {
+        if (ctgMatrixActiveCells.has(key)) ctgMatrixActiveCells.delete(key);
+        else ctgMatrixActiveCells.add(key);
       } else {
-        ctgBuildTable(null, uniqueSites);
-        ctgMapHighlight(uniqueSites);
+        const wasOnly = ctgMatrixActiveCells.size === 1 && ctgMatrixActiveCells.has(key);
+        ctgMatrixActiveCells.clear();
+        if (!wasOnly) ctgMatrixActiveCells.add(key);
       }
+      _applyMatrixCellSelection();
     });
   });
 
@@ -2661,9 +2703,10 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     firstTd.style.cursor = 'pointer';
     firstTd.addEventListener('click', () => {
       const group = row.dataset.group;
-      const wasActive = row.classList.contains('active-row') && !ctgMatrixActiveSlot;
+      const wasActive = row.classList.contains('active-row') && ctgMatrixActiveCells.size === 0;
       tbl.querySelectorAll('tr.active-row').forEach(r => r.classList.remove('active-row'));
       tbl.querySelectorAll('td.active-cell').forEach(c => c.classList.remove('active-cell'));
+      ctgMatrixActiveCells.clear();
       const sitesPanel = document.getElementById('ctg-matrix-sites');
 
       if (wasActive) {
@@ -2697,29 +2740,23 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     });
   });
 
-  // Re-activate previously selected group/cell after data refresh
-  if (ctgMatrixActiveGroup) {
+  // Re-activate previously selected cell(s)/group after a periodic data refresh —
+  // restores both the visual highlight AND the map marker highlight, which used to
+  // silently drop (filter "let go") on every refresh tick.
+  if (ctgMatrixActiveCells.size > 0) {
+    _applyMatrixCellSelection();
+  } else if (ctgMatrixActiveGroup) {
     const activeRow = tbl.querySelector(`tr[data-group="${ctgMatrixActiveGroup}"]`);
     if (activeRow) {
       activeRow.classList.add('active-row');
-      if (ctgMatrixActiveSlot) {
-        const activeCell = activeRow.querySelector(`td[data-slot="${ctgMatrixActiveSlot}"]`);
-        if (activeCell) activeCell.classList.add('active-cell');
-        const skey = ctgMatrixActiveGroup + '|' + ctgMatrixActiveSlot;
-        const cellSites = slotSites[skey] || [];
-        const siteIds = [...new Set(cellSites.map(s => s.site))];
+      const grp = groups[ctgMatrixActiveGroup];
+      if (grp) {
         const sitesPanel = document.getElementById('ctg-matrix-sites');
-        sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${ctgMatrixActiveGroup}</span> › <span style="color:#ff9f1a">${ctgMatrixActiveSlot}</span> <span style="color:var(--muted)">(${siteIds.length})</span>: ${siteIds.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
+        const uniqueSites = [...new Set(grp.sites)];
+        sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${ctgMatrixActiveGroup}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
         sitesPanel.style.display = '';
-      } else {
-        const grp = groups[ctgMatrixActiveGroup];
-        if (grp) {
-          const sitesPanel = document.getElementById('ctg-matrix-sites');
-          const uniqueSites = [...new Set(grp.sites)];
-          sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${ctgMatrixActiveGroup}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
-          sitesPanel.style.display = '';
-        }
       }
+      if (field === 'subcenter') ctgMapHighlight();
     }
   }
 }
