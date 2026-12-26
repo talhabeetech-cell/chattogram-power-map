@@ -1209,6 +1209,15 @@ function applyAlarms() {
   pasteToCtg(parsedAlarms);
 }
 
+// SPRINT's ts_raw is local Dhaka time mislabeled with a trailing "Z" (see
+// sprint_bridge.py ts_to_full/ts_to_hhmm, which strips "Z" before parsing, and
+// _calcDur() below, which does the same). Match that convention here too, or
+// pasted-alarm durations come out 6h (Dhaka = UTC+6) too long.
+function toFakeUtcZ(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.000Z`;
+}
+
 function pasteToCtg(alarms) {
   const sm = DATA.siteMaster || {};
   const now = new Date();
@@ -1224,7 +1233,7 @@ function pasteToCtg(alarms) {
       pm: m.pm || '',
       st: m.st || '',
       ci: 'CHATTOGRAM',
-      ts_raw: tsDate.toISOString(),
+      ts_raw: toFakeUtcZ(tsDate),
       time: a.time || '',
       pg_time: '',
     };
