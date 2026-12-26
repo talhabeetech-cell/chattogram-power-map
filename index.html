@@ -282,6 +282,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .sprint-tbl .col-mf { color:var(--orange); }
 .sprint-tbl .col-batt { color:#facc15; }
 .sprint-tbl .col-down { color:var(--red); }
+.sprint-tbl .col-door { color:#22d3ee; }
+.sprint-tbl .col-gen { color:#2dd879; }
 .sprint-tbl .col-pm-eco { color:#a78bfa; }
 .sprint-tbl .col-pm-umb { color:#ff9f1a; }
 .sprint-tbl .col-pm-stl { color:#14b8a6; }
@@ -399,6 +401,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="legend-row"><div class="legend-dot" style="background:#ef4444;border:2px solid #fff"></div><span class="legend-label">SPRINT Down (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#ff9f1a;border:1px solid #fff"></div><span class="legend-label">Mains Fail (Live)</span></div>
         <div class="legend-row"><div class="legend-dot" style="background:#facc15;border:1px solid #fff"></div><span class="legend-label">Battery Alarm (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#22d3ee;border:1px solid #fff"></div><span class="legend-label">Door Open (Live)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#2dd879;border:1px solid #fff"></div><span class="legend-label">Generator Running (Live)</span></div>
       </div>
       <div class="legend-row" style="margin-top:4px"><div class="legend-sq" style="background:rgba(74,158,255,0.85)"></div><span class="legend-label">Complaint Centre</span></div>
       <div class="legend-row"><div class="legend-sq" style="background:rgba(45,216,121,0.75)"></div><span class="legend-label">Zonal Office</span></div>
@@ -420,6 +424,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
           <div class="si-row"><span class="si-label">Site Down</span><span class="si-val" style="color:var(--red)" id="si-down">0</span></div>
           <div class="si-row"><span class="si-label">Mains Fail</span><span class="si-val" style="color:var(--orange)" id="si-mf">0</span></div>
           <div class="si-row"><span class="si-label">Battery Alarm</span><span class="si-val" style="color:#facc15" id="si-batt">0</span></div>
+          <div class="si-row"><span class="si-label">Door Open</span><span class="si-val" style="color:#22d3ee" id="si-door">0</span></div>
+          <div class="si-row"><span class="si-label">Generator Running</span><span class="si-val" style="color:#2dd879" id="si-gen">0</span></div>
           <div class="si-row"><span class="si-label">On Map</span><span class="si-val" style="color:var(--red)" id="si-mapped">0</span></div>
           <div class="si-row"><span class="si-label">PG Running (Umbrella)</span><span class="si-val" id="si-pg">0</span></div>
           <div class="si-row"><span class="si-label">Last Sync</span><span class="si-val" id="si-time">-</span></div>
@@ -444,6 +450,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <div class="sprint-tab active" data-tab="down">Down <span class="tab-count" id="tc-down"></span></div>
             <div class="sprint-tab" data-tab="mf">MF <span class="tab-count" id="tc-mf"></span></div>
             <div class="sprint-tab" data-tab="batt">Batt <span class="tab-count" id="tc-batt"></span></div>
+            <div class="sprint-tab" data-tab="door">Door <span class="tab-count" id="tc-door"></span></div>
+            <div class="sprint-tab" data-tab="gen">Gen <span class="tab-count" id="tc-gen"></span></div>
           </div>
           <div class="sprint-tbl-wrap" id="sprint-tbl-wrap">
             <table class="sprint-tbl"><thead><tr>
@@ -1858,13 +1866,13 @@ function sprintSetStatus(st, msg) {
 }
 
 let sprintActiveTab = 'down';
-let sprintMfMarkers = {}, sprintBattMarkers = {};
+let sprintMfMarkers = {}, sprintBattMarkers = {}, sprintDoorMarkers = {}, sprintGenMarkers = {};
 
 function sprintRender(d) {
   if (!d || d.status !== 'connected') return;
   // Enrich PM/ST from site_master when SPRINT data has blanks
   const sm = DATA.siteMaster || {};
-  ['down','mf','batt','pg'].forEach(k => (d[k]||[]).forEach(x => {
+  ['down','mf','batt','door','gen','pg'].forEach(k => (d[k]||[]).forEach(x => {
     if (!x.pm && sm[x.site]) x.pm = sm[x.site].pm || '';
     if (!x.st && sm[x.site]) x.st = sm[x.site].st || '';
   }));
@@ -1873,6 +1881,8 @@ function sprintRender(d) {
   document.getElementById('si-down').textContent = d.down_count || 0;
   document.getElementById('si-mf').textContent = d.mf_count || 0;
   document.getElementById('si-batt').textContent = d.batt_count || 0;
+  document.getElementById('si-door').textContent = d.door_count || 0;
+  document.getElementById('si-gen').textContent = d.gen_count || 0;
   const allDown = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])];
   const mappedCount = new Set(allDown.filter(x => siteMarkers[x.site]).map(x => x.site)).size;
   document.getElementById('si-mapped').textContent = mappedCount;
@@ -1906,9 +1916,25 @@ function sprintRender(d) {
       sprintBattMarkers[item.site] = true;
     }
   });
+  (d.door || []).forEach(item => {
+    const m = siteMarkers[item.site];
+    if (m && !sprintDownMarkers[item.site] && !sprintMfMarkers[item.site] && !sprintBattMarkers[item.site]) {
+      m.setStyle({ fillColor: '#22d3ee', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
+      m.bringToFront();
+      sprintDoorMarkers[item.site] = true;
+    }
+  });
+  (d.gen || []).forEach(item => {
+    const m = siteMarkers[item.site];
+    if (m && !sprintDownMarkers[item.site] && !sprintMfMarkers[item.site] && !sprintBattMarkers[item.site] && !sprintDoorMarkers[item.site]) {
+      m.setStyle({ fillColor: '#2dd879', color: '#fff', weight: 1.5, fillOpacity: 0.9, radius: 6 });
+      m.bringToFront();
+      sprintGenMarkers[item.site] = true;
+    }
+  });
 
   // Build site profiles from SPRINT data for use in alarm table (PM already enriched above)
-  const allEntries = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[])];
+  const allEntries = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[]), ...(d.door||[]), ...(d.gen||[])];
   allEntries.forEach(x => {
     if (x.site && !sprintSiteProfiles[x.site]) {
       sprintSiteProfiles[x.site] = { st: x.st||'', pm: x.pm||'', sc: x.subcenter||'', ci: x.ci||'' };
@@ -1919,9 +1945,9 @@ function sprintRender(d) {
   sprintPgSet.clear();
   (d.pg || []).forEach(item => { sprintPgSet.add(item.site); });
 
-  // Build filter options
+  // Build filter options (include door/gen so their subcenters/types appear while on those tabs)
   const subcenters = new Set(), stypes = new Set();
-  allDown.forEach(x => { if(x.subcenter) subcenters.add(x.subcenter); if(x.st) stypes.add(x.st); });
+  allEntries.forEach(x => { if(x.subcenter) subcenters.add(x.subcenter); if(x.st) stypes.add(x.st); });
   _buildSelect('sf-subcenter', 'All Subcenter', [...subcenters].sort());
   _buildSelect('sf-stype', 'All Site Type', [...stypes].sort());
 
@@ -1929,10 +1955,12 @@ function sprintRender(d) {
   document.getElementById('tc-down').textContent = `(${(d.down||[]).length})`;
   document.getElementById('tc-mf').textContent = `(${(d.mf||[]).length})`;
   document.getElementById('tc-batt').textContent = `(${(d.batt||[]).length})`;
+  document.getElementById('tc-door').textContent = `(${(d.door||[]).length})`;
+  document.getElementById('tc-gen').textContent = `(${(d.gen||[]).length})`;
 
   sprintBuildTable(d);
   ctgRender(d);
-  document.getElementById('legend-sprint').style.display = (d.down_count || d.mf_count || d.batt_count) ? '' : 'none';
+  document.getElementById('legend-sprint').style.display = (d.down_count || d.mf_count || d.batt_count || d.door_count || d.gen_count) ? '' : 'none';
 }
 
 function _buildSelect(id, label, opts) {
@@ -1983,15 +2011,21 @@ function sprintBuildTable(d) {
   if (!d) d = sprintData;
   if (!d) return;
   const tab = sprintActiveTab;
-  const list = tab === 'down' ? (d.down||[]) : tab === 'mf' ? (d.mf||[]) : (d.batt||[]);
+  const listMap = { down: d.down, mf: d.mf, batt: d.batt, door: d.door, gen: d.gen };
+  const list = listMap[tab] || [];
   const filtered = _applyFilter(list);
   filtered.sort((a, b) => b._dur.hours - a._dur.hours);
   const tbody = document.getElementById('sprint-tbody');
   if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:12px">No data</td></tr>'; return; }
-  const cls = tab === 'down' ? 'col-down' : tab === 'mf' ? 'col-mf' : 'col-batt';
+  const clsMap = { down: 'col-down', mf: 'col-mf', batt: 'col-batt', door: 'col-door', gen: 'col-gen' };
+  const cls = clsMap[tab] || 'col-down';
   const durColor = h => h >= 6 ? '#ef4444' : h >= 4 ? '#ff9f1a' : h >= 2 ? '#facc15' : 'var(--muted)';
   const clsColor = c => c==='A'?'#ef4444':c==='B'?'#ff9f1a':c==='C'?'#facc15':c==='Hill Tracts'?'#22d3ee':'var(--muted)';
   const clsShort = c => c==='Hill Tracts'?'HT':c||'-';
+  // NOTE: this is the live *active*-alarm feed, polled periodically — it only shows a Door
+  // Open that is still open right now. It cannot show one that opened and closed again
+  // between polls, so it is not a reliable quick-open/quick-close (theft) detector; that would
+  // need SPRINT's alarm *history* (open+clear timestamps), not this active-alarm snapshot.
   tbody.innerHTML = filtered.map(x =>
     `<tr data-site="${x.site}" style="cursor:pointer"><td class="col-site">${x.site}</td><td class="${cls}">${x.type||''}</td><td style="color:${clsColor(x.cls)};font-weight:700;font-size:9px" title="${x.cls||''}">${clsShort(x.cls)}</td><td class="col-time">${x.time||''}</td><td style="color:${durColor(x._dur.hours)};font-weight:600">${x._dur.text}</td><td>${x.subcenter||''}</td><td>${x.st||''}</td></tr>`
   ).join('');
@@ -2709,7 +2743,7 @@ document.getElementById('pg-tbody').addEventListener('click', (e) => {
 
 function sprintClearOverlay() {
   const fSet = new Set(Object.keys(DATA.feederSites));
-  const allMarked = {...sprintDownMarkers, ...sprintMfMarkers, ...sprintBattMarkers};
+  const allMarked = {...sprintDownMarkers, ...sprintMfMarkers, ...sprintBattMarkers, ...sprintDoorMarkers, ...sprintGenMarkers};
   for (const sid of Object.keys(allMarked)) {
     if (siteMarkers[sid]) {
       if (fSet.has(sid)) {
@@ -2722,6 +2756,8 @@ function sprintClearOverlay() {
   sprintDownMarkers = {};
   sprintMfMarkers = {};
   sprintBattMarkers = {};
+  sprintDoorMarkers = {};
+  sprintGenMarkers = {};
   sprintPgSet.clear();
   const ls = document.getElementById('legend-sprint');
   if (ls) ls.style.display = 'none';
