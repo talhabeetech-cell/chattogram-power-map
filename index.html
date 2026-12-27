@@ -2591,7 +2591,7 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
         html += `<td class="${cls}">${v}</td>`;
       }
     });
-    html += `<td class="col-total">${total}</td>`;
+    html += `<td class="col-total" data-group-total="${key}" style="cursor:pointer">${total}</td>`;
     if (showPgMf) {
       const pgmf = g.pgMfCount || 0;
       html += pgmf > 0
@@ -2696,47 +2696,61 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     });
   });
 
+  // Select an entire group (all hour slots combined) — used by both the row-name
+  // click and the Total-column click, which must behave the same way.
+  function _selectWholeGroup(group, row) {
+    const wasActive = row.classList.contains('active-row') && ctgMatrixActiveCells.size === 0;
+    tbl.querySelectorAll('tr.active-row').forEach(r => r.classList.remove('active-row'));
+    tbl.querySelectorAll('td.active-cell').forEach(c => c.classList.remove('active-cell'));
+    ctgMatrixActiveCells.clear();
+    const sitesPanel = document.getElementById('ctg-matrix-sites');
+
+    if (wasActive) {
+      sitesPanel.style.display = 'none';
+      ctgMatrixActiveGroup = '';
+      ctgMatrixActiveSlot = '';
+      if (field === 'subcenter') {
+        ctgActiveSC = '';
+        ctgBuildTable(null);
+        ctgMapHighlight();
+        document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', !c.dataset.sc));
+      }
+      return;
+    }
+    row.classList.add('active-row');
+    ctgMatrixActiveGroup = group;
+    ctgMatrixActiveSlot = '';
+
+    const groupSites = groups[group]?.sites || [];
+    const uniqueSites = [...new Set(groupSites)];
+    sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${group}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
+    sitesPanel.style.display = '';
+
+    if (field === 'subcenter') {
+      const rawSC = group.replace(/ /g, '_');
+      ctgActiveSC = rawSC;
+      ctgBuildTable(null);
+      ctgMapHighlight();
+      document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === rawSC));
+    } else {
+      ctgBuildTable(null, uniqueSites);
+      ctgMapHighlight(uniqueSites);
+    }
+  }
+
   // Click handlers for matrix ROW names (whole group)
   tbl.querySelectorAll('tbody tr[data-group]').forEach(row => {
     const firstTd = row.querySelector('td:first-child');
     if (!firstTd) return;
     firstTd.style.cursor = 'pointer';
-    firstTd.addEventListener('click', () => {
-      const group = row.dataset.group;
-      const wasActive = row.classList.contains('active-row') && ctgMatrixActiveCells.size === 0;
-      tbl.querySelectorAll('tr.active-row').forEach(r => r.classList.remove('active-row'));
-      tbl.querySelectorAll('td.active-cell').forEach(c => c.classList.remove('active-cell'));
-      ctgMatrixActiveCells.clear();
-      const sitesPanel = document.getElementById('ctg-matrix-sites');
+    firstTd.addEventListener('click', () => _selectWholeGroup(row.dataset.group, row));
+  });
 
-      if (wasActive) {
-        sitesPanel.style.display = 'none';
-        ctgMatrixActiveGroup = '';
-        ctgMatrixActiveSlot = '';
-        if (field === 'subcenter') {
-          ctgActiveSC = '';
-          ctgBuildTable(null);
-          ctgMapHighlight();
-          document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', !c.dataset.sc));
-        }
-        return;
-      }
-      row.classList.add('active-row');
-      ctgMatrixActiveGroup = group;
-      ctgMatrixActiveSlot = '';
-
-      const groupSites = groups[group]?.sites || [];
-      const uniqueSites = [...new Set(groupSites)];
-      sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${group}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
-      sitesPanel.style.display = '';
-
-      if (field === 'subcenter') {
-        const rawSC = group.replace(/ /g, '_');
-        ctgActiveSC = rawSC;
-        ctgBuildTable(null);
-        ctgMapHighlight();
-        document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === rawSC));
-      }
+  // Click handler for the TOTAL column — same whole-group filter as clicking the row name
+  tbl.querySelectorAll('tbody td[data-group-total]').forEach(cell => {
+    cell.addEventListener('click', (e) => {
+      e.stopPropagation();
+      _selectWholeGroup(cell.dataset.groupTotal, cell.closest('tr'));
     });
   });
 
@@ -2757,6 +2771,7 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
         sitesPanel.style.display = '';
       }
       if (field === 'subcenter') ctgMapHighlight();
+      else if (grp) ctgMapHighlight([...new Set(grp.sites)]);
     }
   }
 }
