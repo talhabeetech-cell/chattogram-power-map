@@ -2299,7 +2299,9 @@ function _buildPgDurMatrix(pgEnriched) {
   tbl.innerHTML = html;
 }
 
-function ctgMapHighlight(cellSiteFilter) {
+let ctgHighlightedLabels = new Set(); // sites currently carrying a permanent map label (Total view)
+
+function ctgMapHighlight(cellSiteFilter, siteColorMap) {
   if (!sprintData) return;
   const d = sprintData;
   const allCtg = [...(d.down||[]), ...(d.mf||[]), ...(d.batt||[]), ...(d.door||[]), ...(d.gen||[]), ...(d.pg||[])].filter(x => x.ci === 'CHATTOGRAM');
@@ -2313,6 +2315,10 @@ function ctgMapHighlight(cellSiteFilter) {
   }
   const highlightSet = new Set(filtered.map(x => x.site));
   const ctgSet = new Set(allCtg.map(x => x.site));
+
+  // Drop any permanent site-name labels left over from the previous highlight
+  ctgHighlightedLabels.forEach(sid => { const m = siteMarkers[sid]; if (m) m.unbindTooltip(); });
+  ctgHighlightedLabels.clear();
 
   if (!ctgActiveSC && !cellSiteFilter) {
     // "All" clicked — restore normal SPRINT overlay
@@ -2344,11 +2350,20 @@ function ctgMapHighlight(cellSiteFilter) {
   filtered.forEach(x => {
     const m = siteMarkers[x.site];
     if (!m) return;
-    const isDown = (d.down||[]).some(dd => dd.site === x.site);
-    const isMf = (d.mf||[]).some(dd => dd.site === x.site);
-    const isDoor = (d.door||[]).some(dd => dd.site === x.site);
-    const isGen = (d.gen||[]).some(dd => dd.site === x.site);
-    const color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : ctgActiveTab === 'door' && isDoor ? '#d946ef' : ctgActiveTab === 'gen' && isGen ? '#06b6d4' : '#facc15';
+    let color;
+    if (siteColorMap && siteColorMap[x.site]) {
+      // Total-view highlight: color by hour-duration bucket instead of alarm type
+      color = siteColorMap[x.site];
+    } else {
+      const isDown = (d.down||[]).some(dd => dd.site === x.site);
+      const isMf = (d.mf||[]).some(dd => dd.site === x.site);
+      const isDoor = (d.door||[]).some(dd => dd.site === x.site);
+      const isGen = (d.gen||[]).some(dd => dd.site === x.site);
+      color = isDown ? '#ef4444' : isMf ? '#ff9f1a' : ctgActiveTab === 'door' && isDoor ? '#d946ef' : ctgActiveTab === 'gen' && isGen ? '#06b6d4' : '#facc15';
+    }
+    // Any filtered/highlighted marker gets a permanent site-name label (same look as the hover tooltip)
+    m.bindTooltip(x.site, { permanent: true, direction: 'top', offset: [0, -8], className: 'site-label' });
+    ctgHighlightedLabels.add(x.site);
     m.setStyle({ fillColor: color, color: '#fff', weight: 2.5, fillOpacity: 1, radius: 10 });
     m.bringToFront();
     bounds.push(m.getLatLng());
@@ -2722,23 +2737,24 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     ctgMatrixActiveGroup = group;
     ctgMatrixActiveSlot = '';
 
-    const uniqueSites = _renderGroupSitesPanel(group);
+    const { sites: uniqueSites, colors: siteColor } = _renderGroupSitesPanel(group);
 
     if (field === 'subcenter') {
       const rawSC = group.replace(/ /g, '_');
       ctgActiveSC = rawSC;
       ctgBuildTable(null);
-      ctgMapHighlight();
+      ctgMapHighlight(null, siteColor);
       document.querySelectorAll('.ctg-chip').forEach(c => c.classList.toggle('active', c.dataset.sc === rawSC));
     } else {
       ctgBuildTable(null, uniqueSites);
-      ctgMapHighlight(uniqueSites);
+      ctgMapHighlight(uniqueSites, siteColor);
     }
   }
 
   // Renders the sites-panel line for a whole-group (Total) selection, coloring each
   // site by its own hour-duration bucket so the breakdown stays visible even though
-  // the Total view combines every slot. Returns the group's unique site list.
+  // the Total view combines every slot. Returns { sites, colors } — colors feeds the
+  // same per-site hour-bucket coloring into the map markers via ctgMapHighlight.
   function _renderGroupSitesPanel(group) {
     const sitesPanel = document.getElementById('ctg-matrix-sites');
     const groupSites = groups[group]?.sites || [];
@@ -2753,7 +2769,7 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
       (legend ? `<div style="font-size:9px;color:var(--muted);margin:2px 0">${legend}</div>` : '') +
       `: ${uniqueSites.map(s => `<span style="color:${siteColor[s] || 'var(--accent)'};font-weight:600">${s}</span>`).join(', ')}`;
     sitesPanel.style.display = '';
-    return uniqueSites;
+    return { sites: uniqueSites, colors: siteColor };
   }
 
   // Click handlers for matrix ROW names (whole group)
@@ -2782,9 +2798,9 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     if (activeRow) {
       activeRow.classList.add('active-row');
       const grp = groups[ctgMatrixActiveGroup];
-      const uniqueSites = grp ? _renderGroupSitesPanel(ctgMatrixActiveGroup) : [];
-      if (field === 'subcenter') ctgMapHighlight();
-      else if (grp) ctgMapHighlight(uniqueSites);
+      const { sites: uniqueSites, colors: siteColor } = grp ? _renderGroupSitesPanel(ctgMatrixActiveGroup) : { sites: [], colors: {} };
+      if (field === 'subcenter') ctgMapHighlight(null, siteColor);
+      else if (grp) ctgMapHighlight(uniqueSites, siteColor);
     }
   }
 }
