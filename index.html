@@ -2472,6 +2472,7 @@ function ctgBuildTable(all, cellSiteFilter) {
 let ctgMatrixView = 'subcenter', ctgMatrixData = [], ctgMatrixActiveGroup = '', ctgMatrixActiveSlot = '';
 let ctgMatrixActiveCells = new Set(); // "group|slot" keys for the duration-matrix multi-select
 const HOUR_KEYS = ['<1h','1-2h','2-3h','3-4h','4-5h','5-6h','6h+'];
+const HOUR_COLORS = { '<1h':'#4a9eff', '1-2h':'#2dd879', '2-3h':'#facc15', '3-4h':'#ff9f1a', '4-5h':'#f97316', '5-6h':'#ef4444', '6h+':'#b91c1c' };
 
 function _hourBucket(hours) {
   if (hours >= 6) return '6h+';
@@ -2721,10 +2722,7 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     ctgMatrixActiveGroup = group;
     ctgMatrixActiveSlot = '';
 
-    const groupSites = groups[group]?.sites || [];
-    const uniqueSites = [...new Set(groupSites)];
-    sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${group}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
-    sitesPanel.style.display = '';
+    const uniqueSites = _renderGroupSitesPanel(group);
 
     if (field === 'subcenter') {
       const rawSC = group.replace(/ /g, '_');
@@ -2736,6 +2734,26 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
       ctgBuildTable(null, uniqueSites);
       ctgMapHighlight(uniqueSites);
     }
+  }
+
+  // Renders the sites-panel line for a whole-group (Total) selection, coloring each
+  // site by its own hour-duration bucket so the breakdown stays visible even though
+  // the Total view combines every slot. Returns the group's unique site list.
+  function _renderGroupSitesPanel(group) {
+    const sitesPanel = document.getElementById('ctg-matrix-sites');
+    const groupSites = groups[group]?.sites || [];
+    const uniqueSites = [...new Set(groupSites)];
+
+    const siteColor = {};
+    HOUR_KEYS.forEach(k => { (slotSites[group + '|' + k] || []).forEach(x => { siteColor[x.site] = HOUR_COLORS[k]; }); });
+    const legend = HOUR_KEYS.filter(k => (groups[group]?.slots[k] || 0) > 0)
+      .map(k => `<span style="color:${HOUR_COLORS[k]}">●</span> ${k}`).join('  ');
+
+    sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${group}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>` +
+      (legend ? `<div style="font-size:9px;color:var(--muted);margin:2px 0">${legend}</div>` : '') +
+      `: ${uniqueSites.map(s => `<span style="color:${siteColor[s] || 'var(--accent)'};font-weight:600">${s}</span>`).join(', ')}`;
+    sitesPanel.style.display = '';
+    return uniqueSites;
   }
 
   // Click handlers for matrix ROW names (whole group)
@@ -2764,14 +2782,9 @@ function _buildMatrixByField(enriched, field, tbl, pgMfSites, all) {
     if (activeRow) {
       activeRow.classList.add('active-row');
       const grp = groups[ctgMatrixActiveGroup];
-      if (grp) {
-        const sitesPanel = document.getElementById('ctg-matrix-sites');
-        const uniqueSites = [...new Set(grp.sites)];
-        sitesPanel.innerHTML = `<span style="color:var(--accent);font-weight:700">${ctgMatrixActiveGroup}</span> <span style="color:var(--muted)">(${uniqueSites.length})</span>: ${uniqueSites.map(s => `<span style="color:var(--accent)">${s}</span>`).join(', ')}`;
-        sitesPanel.style.display = '';
-      }
+      const uniqueSites = grp ? _renderGroupSitesPanel(ctgMatrixActiveGroup) : [];
       if (field === 'subcenter') ctgMapHighlight();
-      else if (grp) ctgMapHighlight([...new Set(grp.sites)]);
+      else if (grp) ctgMapHighlight(uniqueSites);
     }
   }
 }
