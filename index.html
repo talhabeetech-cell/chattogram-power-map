@@ -1054,9 +1054,19 @@ async function buildGeonamesLabels() {
     const minPop = minPopFor(z);
     if (minPop === Infinity) return;
     const b = map.getBounds().pad(0.2);
-    geonamesData.forEach(g => {
-      if (g.p < minPop && !bigCodes.has(g.fc)) return;
-      if (!b.contains([g.la, g.lo])) return;
+    const candidates = geonamesData.filter(g =>
+      (g.p >= minPop || bigCodes.has(g.fc)) && b.contains([g.la, g.lo]));
+    // Bigger places win when two labels would collide — otherwise a crowded view
+    // (the "ঘিজিবিজি" clutter) hides the names that actually matter.
+    candidates.sort((a, b2) => b2.p - a.p);
+    const minSpacingPx = 42;
+    const placed = []; // screen points already given a label
+    candidates.forEach(g => {
+      const pt = map.latLngToContainerPoint([g.la, g.lo]);
+      for (const p of placed) {
+        if (Math.abs(p.x - pt.x) < minSpacingPx && Math.abs(p.y - pt.y) < minSpacingPx) return;
+      }
+      placed.push(pt);
       const icon = L.divIcon({ className: '', html: `<div class="geoname-label">${g.n}</div>`, iconSize: null, iconAnchor: [0, 0] });
       L.marker([g.la, g.lo], { icon, interactive: false, pane: 'officePane' }).addTo(geonamesLayer);
     });
