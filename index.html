@@ -777,10 +777,17 @@ async function init() {
     center: CENTER, zoom: ZOOM, zoomControl: true,
     maxBounds: [[19, 87], [28, 94]],
   });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap',
     maxZoom: 18, opacity: 0.85,
   }).addTo(map);
+  // Esri's data source differs from OSM's — worth comparing for areas (e.g. Cumilla,
+  // Feni) where OSM's own village/area-name coverage is thin. Free, no API key needed.
+  const esriLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri',
+    maxZoom: 18, opacity: 0.85,
+  });
+  L.control.layers({ 'OpenStreetMap': osmLayer, 'Esri Street Map': esriLayer }, {}, { position: 'topleft', collapsed: true }).addTo(map);
 
   // Office/complaint-centre name boxes sit in Leaflet's default markerPane (z 600),
   // which is above the overlayPane (z 400) that holds site dots — so at low zoom a
