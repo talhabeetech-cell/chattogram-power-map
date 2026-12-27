@@ -1035,30 +1035,22 @@ async function buildGeonamesLabels() {
   geonamesLayer = L.layerGroup();
   layersControl.addOverlay(geonamesLayer, 'Area/Village Names (GeoNames)');
 
-  // Zoom tiers roughly follow OSM's own place-label density: fewer, bigger places
-  // at low zoom, every village once zoomed in, instead of all ~8800 at once.
-  function minPopFor(z) {
-    if (z < 11) return Infinity; // hidden
-    if (z < 12) return 20000;
-    if (z < 13) return 5000;
-    if (z < 14) return 1000;
-    if (z < 15) return 200;
-    return 0;
-  }
-  const bigCodes = new Set(['PPLA', 'PPLA2', 'PPLC']);
+  // Most GeoNames village entries carry no population figure (p: 0), so gating by
+  // population alone hid almost everything except a handful of named towns. The
+  // pixel-collision check below is what actually does the zoom-based thinning (at low
+  // zoom, ground points land close together on screen and lose the collision check;
+  // zooming in spreads them out, so more labels naturally win) — like OSM's own tiles.
+  const codeRank = { PPLA: 0, PPLC: 0, PPLA2: 1, PPLA3: 2, PPLA4: 3, PPL: 4, PPLX: 5 };
 
   function refresh() {
     geonamesLayer.clearLayers();
     if (!map.hasLayer(geonamesLayer)) return;
-    const z = map.getZoom();
-    const minPop = minPopFor(z);
-    if (minPop === Infinity) return;
+    if (map.getZoom() < 11) return;
     const b = map.getBounds().pad(0.2);
-    const candidates = geonamesData.filter(g =>
-      (g.p >= minPop || bigCodes.has(g.fc)) && b.contains([g.la, g.lo]));
-    // Bigger places win when two labels would collide — otherwise a crowded view
-    // (the "ঘিজিবিজি" clutter) hides the names that actually matter.
-    candidates.sort((a, b2) => b2.p - a.p);
+    const candidates = geonamesData.filter(g => b.contains([g.la, g.lo]));
+    // Bigger/more-important places win when two labels would collide — otherwise a
+    // crowded view (the "ঘিজিবিজি" clutter) hides the names that actually matter.
+    candidates.sort((a, b2) => (b2.p - a.p) || ((codeRank[a.fc] ?? 9) - (codeRank[b2.fc] ?? 9)));
     const minSpacingPx = 42;
     const placed = []; // screen points already given a label
     candidates.forEach(g => {
