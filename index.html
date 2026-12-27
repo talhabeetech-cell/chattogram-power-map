@@ -362,6 +362,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   padding: 1px 4px; box-shadow: none;
   font-size: 10px; font-weight: 700; color: #ffffff;
   pointer-events: none;
+  z-index: 1000 !important;
 }
 .leaflet-tooltip.site-label::before { display: none; }
 #map.labels-hidden .leaflet-tooltip.site-label { display: none; }
@@ -781,6 +782,13 @@ async function init() {
     maxZoom: 18, opacity: 0.85,
   }).addTo(map);
 
+  // Office/complaint-centre name boxes sit in Leaflet's default markerPane (z 600),
+  // which is above the overlayPane (z 400) that holds site dots — so at low zoom a
+  // site dot can end up visually hidden behind a nearby office name box. Give those
+  // boxes their own pane just below overlayPane so site dots always stay on top.
+  map.createPane('officePane');
+  map.getPane('officePane').style.zIndex = 390;
+
   const r = await fetch('map_data.json');
   DATA = await r.json();
   try {
@@ -1025,7 +1033,7 @@ function buildOfficeMarkers() {
       html: `<div class="office-marker office-cc">${name}</div>`,
       iconSize: null, iconAnchor: [0, 0],
     });
-    const m = L.marker([lat, lon], { icon, interactive: true, zIndexOffset: 500 });
+    const m = L.marker([lat, lon], { icon, interactive: true, zIndexOffset: 500, pane: 'officePane' });
     m.bindTooltip(`Complaint Centre: ${name} (${coords.length} sites)`, { direction: 'top' });
     officeLayer.addLayer(m);
   }
@@ -1040,7 +1048,7 @@ function buildOfficeMarkers() {
       html: `<div class="office-marker office-zo">${name}</div>`,
       iconSize: null, iconAnchor: [0, 0],
     });
-    const m = L.marker([lat, lon], { icon, interactive: true, zIndexOffset: 400 });
+    const m = L.marker([lat, lon], { icon, interactive: true, zIndexOffset: 400, pane: 'officePane' });
     m.bindTooltip(`Zonal Office: ${name} (${coords.length} sites)`, { direction: 'top' });
     officeLayer.addLayer(m);
   }
@@ -2363,6 +2371,7 @@ function ctgMapHighlight(cellSiteFilter, siteColorMap) {
     }
     // Any filtered/highlighted marker gets a permanent site-name label (same look as the hover tooltip)
     m.bindTooltip(x.site, { permanent: true, direction: 'top', offset: [0, -8], className: 'site-label' });
+    m.openTooltip();
     ctgHighlightedLabels.add(x.site);
     m.setStyle({ fillColor: color, color: '#fff', weight: 2.5, fillOpacity: 1, radius: 10 });
     m.bringToFront();
