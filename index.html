@@ -196,6 +196,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .office-cc { background: rgba(74,158,255,0.85); }
 .office-zo { background: rgba(45,216,121,0.75); font-size: 9px; }
 
+.geoname-label {
+  font-size: 10px; font-weight: 600; color: #cfd6e6;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.9);
+  white-space: nowrap; pointer-events: none;
+}
+
 /* Duration slot table */
 .dur-slot-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 8px; }
 .dur-slot-table th {
@@ -581,6 +587,7 @@ let DATA, map, siteMarkers = {}, bgMarkers = [], feederLines = {}, feederGroups 
 let parsedAlarms = [], activeCat = 'all';
 let activeTypes = new Set(), activeSubs = new Set(), activePM = 'ALL', activeDurSlot = null;
 let officeLayer = null;
+let geonamesLayer = null, geonamesData = [], layersControl = null;
 
 const ALARM_TYPES = {
   DOWN: { label: 'DOWN', color: '#ef4444', desc: 'Site Down' },
@@ -787,7 +794,7 @@ async function init() {
     attribution: 'Tiles &copy; Esri',
     maxZoom: 18, opacity: 0.85,
   });
-  L.control.layers({ 'OpenStreetMap': osmLayer, 'Esri Street Map': esriLayer }, {}, { position: 'topleft', collapsed: true }).addTo(map);
+  layersControl = L.control.layers({ 'OpenStreetMap': osmLayer, 'Esri Street Map': esriLayer }, {}, { position: 'topleft', collapsed: true }).addTo(map);
 
   // Office/complaint-centre name boxes sit in Leaflet's default markerPane (z 600),
   // which is above the overlayPane (z 400) that holds site dots — so at low zoom a
@@ -1011,6 +1018,34 @@ function buildMap() {
   document.getElementById('st-auth').textContent = auths.size;
 
   buildOfficeMarkers();
+  buildGeonamesLabels();
+}
+
+// Area/village names — OSM's own place-name coverage is thin in Comilla/Feni compared
+// to Chandpur. GeoNames (free, open) fills that gap. Off by default (toggle in the
+// layer control, top-left); only the points inside the current view are rendered, to
+// keep ~8800 entries cheap — a plain viewport-cull on move/zoom instead of clustering.
+async function buildGeonamesLabels() {
+  try {
+    const r = await fetch('geonames_places.json');
+    geonamesData = await r.json();
+  } catch (e) { return; }
+
+  geonamesLayer = L.layerGroup();
+  layersControl.addOverlay(geonamesLayer, 'Area/Village Names (GeoNames)');
+
+  function refresh() {
+    geonamesLayer.clearLayers();
+    if (!map.hasLayer(geonamesLayer)) return;
+    if (map.getZoom() < 11) return;
+    const b = map.getBounds().pad(0.2);
+    geonamesData.forEach(g => {
+      if (!b.contains([g.la, g.lo])) return;
+      const icon = L.divIcon({ className: '', html: `<div class="geoname-label">${g.n}</div>`, iconSize: null, iconAnchor: [0, 0] });
+      L.marker([g.la, g.lo], { icon, interactive: false, pane: 'officePane' }).addTo(geonamesLayer);
+    });
+  }
+  map.on('zoomend moveend overlayadd overlayremove', refresh);
 }
 
 function buildOfficeMarkers() {
